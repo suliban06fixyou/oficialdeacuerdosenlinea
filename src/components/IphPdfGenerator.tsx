@@ -455,7 +455,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   const fechaNacimientoDetenido = obtener("fecha de nacimiento") || grupo(/(?:nacid[oa]\s+(?:el\s+)?|fecha de nacimiento\s*[:=]?\s*)(\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
   const nacionalidadDetenido = obtener("nacionalidad") || grupo(/nacionalidad\s+(mexicana|extranjera)/i);
   const curpDetenido = obtener("CURP");
-  const domicilioDetenido = obtener("domicilio de la persona detenida|domicilio del detenido|domicilio particular") || grupo(/(?:con domicilio\s+(?:en|ubicado en)?|domiciliad[oa] en)\s+([^.;]+)/i);
+  const domicilioDetenido = obtener("domicilio de la persona detenida|domicilio del detenido|domicilio particular") || grupo(/(?:con domicilio\s+(?:(?:ubicado|declarado|referido)\s+en|en)?|domiciliad[oa] en)\s+([^.;]+)/i);
   const lugarDetencion = obtener("lugar de la detenci[oó]n|domicilio de la detenci[oó]n|ubicaci[oó]n de la detenci[oó]n") ||
     grupo(/(?:la\s+)?detenci[oó]n\s+se\s+realiz[oó]\s+a\s+las\s+[0-2]?\d:[0-5]\d\s+horas?\s+en\s+(?:la\s+)?((?:calle|avenida|av\.|bulevar)[^.;]+)/i) ||
     grupo(/(?:se (?:procedi[oó] a su |realiz[oó] la )?detenci[oó]n|fue detenid[oa])\s+(?:en|sobre)\s+([^.;]+?)(?=\s+(?:a las|siendo las|para|por)|[.;]|$)/i);

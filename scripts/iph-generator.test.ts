@@ -388,3 +388,15 @@ describe("regresiones de la narrativa devuelta por el Asesor", () => {
     expect(extraerCamposNarrativa(sinFecha).fechaEntrega).toBe("");
   });
 });
+
+test("recupera el domicilio declarado sin mezclarlo con el lugar del hecho", () => {
+  const datos = extraerCamposNarrativa(
+    "El 30 de noviembre de 2026 arribé a Calle Simulación número 154, colonia Centro. La persona manifestó llamarse Daniel Arturo Luna Reyes, con domicilio declarado en Calle Prueba número 67, colonia Obrera, Chihuahua, Chihuahua; manifestó no portar documento de identificación.",
+  );
+  expect(datos.calle).toContain("Simulación");
+  expect(datos.domicilioDetenido).toBe("Calle Prueba número 67, colonia Obrera, Chihuahua, Chihuahua");
+  const domicilio = extraerCamposNarrativa(datos.domicilioDetenido);
+  expect(domicilio.calle).toContain("Calle Prueba");
+  expect(domicilio.numeroExterior).toBe("67");
+  expect(domicilio.colonia).toBe("Obrera");
+});
