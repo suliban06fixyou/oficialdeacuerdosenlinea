@@ -5,7 +5,7 @@ describe("extracción del apartado de uso de la fuerza", () => {
   test("una detención sin detalles registra presencia y verbalización sin inventar esposas", () => {
     const result = extraerDatosUsoFuerza("Se procedió a la detención de la persona.");
     expect(result.detencion).toBe(true);
-    expect(result.descripcion).toContain("comandos verbales");
+    expect(result.descripcion).toBe("Presencia policial. Comandos verbales.");
     expect(result.descripcion).toContain("Presencia policial");
     expect(result.descripcion).not.toContain("candados de mano");
   });
@@ -14,16 +14,16 @@ describe("extracción del apartado de uso de la fuerza", () => {
     const result = extraerDatosUsoFuerza(
       "Se procedió a la detención. Se utilizaron comandos verbales para indicar a la persona que se detuviera.",
     );
-    expect(result.descripcion.match(/comandos verbales/g)?.length).toBe(1);
+    expect(result.descripcion).toMatch(/^Presencia policial\. Comandos verbales\./);
     expect(result.descripcion).not.toContain("candados de mano");
-    expect(result.descripcion).toContain("indicar a la persona");
+    expect(result.descripcion).toContain("Se utilizaron comandos verbales para indicar a la persona que se detuviera.");
   });
 
   test("si la narrativa menciona esposas, conserva el hecho y añade verbalización general", () => {
     const result = extraerDatosUsoFuerza(
       "Se realizó la detención y se colocaron esposas a la persona.",
     );
-    expect(result.descripcion.match(/comandos verbales/g)?.length).toBe(1);
+    expect(result.descripcion).toMatch(/^Presencia policial\. Comandos verbales\./);
     expect(result.descripcion).toContain("esposas");
   });
 
