@@ -157,20 +157,15 @@ function drawNarrativa(page: PDFPage, narrativa: string, font: PDFFont) {
 
   const x = 32;
   const maxWidth = page.getWidth() - 70;
-  // En la sección 4, los renglones impresos del formato municipal están separados aproximadamente 16.2 puntos.
-  // El texto se alinea con esos renglones y jamás se recorta silenciosamente.
-  const topBaseline = 490;
-  const bottomBaseline = 72;
-  const lineHeight = 16.2;
-  let chosen:
-    | { size: number; lineHeight: number; lines: string[] }
-    | undefined;
+  // Líneas de la plantilla municipal, medidas desde el borde inferior del PDF.
+  const baselines = [490.9, 475.1, 458.6, 442.2, 426.4, 409.9, 393.5, 377, 361.3, 344.8, 328.3, 312.6, 296.1,
+    279.7, 266.6, 253.6, 240.6, 224.8, 211.8, 196, 183, 169.9, 156.9, 140.5, 127.4, 111.7];
+  let chosen: { size: number; lines: string[] } | undefined;
 
   for (let size = 8.1; size >= 6.1; size -= 0.4) {
     const lines = wordWrap(narrativa, font, size, maxWidth);
-    const capacity = Math.floor((topBaseline - bottomBaseline) / lineHeight) + 1;
-    if (lines.length <= capacity) {
-      chosen = { size, lineHeight, lines };
+    if (lines.length <= baselines.length) {
+      chosen = { size, lines };
       break;
     }
   }
@@ -185,7 +180,7 @@ function drawNarrativa(page: PDFPage, narrativa: string, font: PDFFont) {
     if (!line) return;
     page.drawText(line, {
       x,
-      y: topBaseline - index * chosen!.lineHeight,
+      y: baselines[index],
       size: chosen!.size,
       font,
       color: rgb(0.05, 0.05, 0.05),
@@ -292,13 +287,13 @@ function dibujarUsoFuerza(page: PDFPage, narrativa: string, font: PDFFont) {
   const ausenciaLesiones = [...narrativa.matchAll(/\bno\s+(?:se\s+)?(?:observaron|reportaron|presentaron)\s+lesiones(?:\s+visibles)?\s+(?:en|a)\s+([^.!?;\n]+)/gi)]
     .map((coincidencia) => coincidencia[1]);
   if (ausenciaLesiones.some((sujetos) => /\b(?:oficial|polic[ií]a|agente|autoridad)(?:es)?\b/i.test(sujetos))) {
-    marcar(page, 274, 523, font);
+    marcar(page, 274, 526, font);
   }
   if (ausenciaLesiones.some((sujetos) => /\b(?:persona\s+detenida|detenid[oa]s?|ciudadan[oa]s?)\b/i.test(sujetos))) {
-    marcar(page, 529, 523, font);
+    marcar(page, 530, 526, font);
   }
   if (/\bno\s+(?:fue|result[oó])\s+necesaria\s+(?:la\s+)?asistencia\s+m[eé]dica\b/i.test(narrativa)) {
-    marcar(page, 370, 508, font);
+    marcar(page, 370, 511, font);
   }
 
   // Marcar "Detención(es)" cuando la narrativa menciona expresamente una detención.
@@ -308,7 +303,7 @@ function dibujarUsoFuerza(page: PDFPage, narrativa: string, font: PDFFont) {
   // No se infiere fuerza física ni maniobras adicionales.
   if (datos.detencion && datos.descripcion) {
     page.drawText("X", {
-      x: 247,
+      x: 251,
       y: 555,
       size: 7.2,
       font,
@@ -567,7 +562,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   drawWrappedValue(page1, gradoPolicial, font, { x: 205, y: 574, width: 315, maxLines: 1, fontSize: 7, lineHeight: 8 });
   // No sobreescribir el grado/cargo con el número de placa.
   // Este generador está destinado al IPH de Policía Municipal de Chihuahua.
-  marcar(page1, 505, 533, font);
+  marcar(page1, 506.5, 531.5, font);
   drawWrappedValue(page1, extraidos.unidadPolicial, font, { x: 395, y: 558, width: 155, maxLines: 1, fontSize: 7, lineHeight: 8 });
   // Adscripción de esta instancia municipal, no ubicación inferida de la detención.
   drawWrappedValue(page1, "Chihuahua", font, { x: 43, y: 486, width: 215, maxLines: 1, fontSize: 7, lineHeight: 8 });
@@ -613,7 +608,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   drawWrappedValue(page2Narrativa, geo.colonia, font, {
     x: 190, y: 738, width: 360, maxLines: 1, fontSize: 6.8, lineHeight: 8,
   });
-  dibujarNumeroExterior(page2Narrativa, geo.numeroExterior, 106, 724, font);
+  dibujarNumeroExterior(page2Narrativa, geo.numeroExterior, 118, 724, font);
   drawWrappedValue(page2Narrativa, geo.numeroInterior, font, {
     x: 111, y: 706, width: 42, maxLines: 1, fontSize: 6.8, lineHeight: 8,
   });
@@ -644,7 +639,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   if (extraidos.tipoConocimiento === "presencia") marcar(page1, 89, 402, font);
   if (extraidos.tipoConocimiento === "queja") marcar(page1, 89, 391, font);
   if (extraidos.tipoConocimiento === "otro") marcar(page1, 89, 380, font);
-  drawDate(page1, extraidos.fechaConocimiento, 457, 419, 12.1, font);
+  drawDate(page1, extraidos.fechaConocimiento, 460.8, 416.5, 11.5, font);
   // Cada dígito ocupa su propia casilla en la hora de conocimiento.
   const horaConocimiento = splitTime(horas.conocimiento);
   if (horaConocimiento) {
@@ -716,7 +711,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     },
   );
   drawDate(page3Detencion, fechaNacimiento, 357, 300, 11.5, font);
-  if (/mexican/i.test(extraidos.nacionalidadDetenido)) marcar(page3Detencion, 153, 269, font);
+  if (/mexican/i.test(extraidos.nacionalidadDetenido)) marcar(page3Detencion, 149.5, 270, font);
   if (/extranj/i.test(extraidos.nacionalidadDetenido)) marcar(page3Detencion, 214, 267, font);
   drawWrappedValue(page3Detencion, extraidos.curpDetenido, font, {
     x: 344, y: 267, width: 210, maxLines: 1, fontSize: 6.3, lineHeight: 7,
@@ -742,7 +737,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   drawWrappedValue(page3Detencion, domicilioDetenido.colonia, font, {
     x: 172, y: 208, width: 378, maxLines: 1, fontSize: 6.5, lineHeight: 7,
   });
-  dibujarNumeroExterior(page3Detencion, domicilioDetenido.numeroExterior, 115, 193, font);
+  dibujarNumeroExterior(page3Detencion, domicilioDetenido.numeroExterior, 104, 193, font);
   drawWrappedValue(page3Detencion, domicilioDetenido.numeroInterior, font, {
     x: 111, y: 173, width: 42, maxLines: 1, fontSize: 6.5, lineHeight: 7,
   });
@@ -796,7 +791,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   drawWrappedValue(pages[3], lugarDetencion.colonia, font, {
     x: 172, y: 733, width: 378, maxLines: 1, fontSize: 6.5, lineHeight: 7,
   });
-  dibujarNumeroExterior(pages[3], lugarDetencion.numeroExterior, 110, 719, font);
+  dibujarNumeroExterior(pages[3], lugarDetencion.numeroExterior, 104, 719, font);
   drawWrappedValue(pages[3], lugarDetencion.numeroInterior, font, {
     x: 111, y: 702, width: 42, maxLines: 1, fontSize: 6.5, lineHeight: 7,
   });
