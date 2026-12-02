@@ -368,3 +368,23 @@ describe("regresiones de la prueba del Asesor IPH", () => {
     expect(datos.fechaEntrega).toBe("1/12/2026");
   });
 });
+
+describe("regresiones de la narrativa devuelta por el Asesor", () => {
+  const narrativa = "El suscrito, Pol. 3o Carlos Alberto Pérez López, recibió a las 18:10 horas del 01/12/2026 un reporte del 911 mediante tableta en la calle Ejemplo número 80. A las 18:20 horas procedí a la detención de la persona en el lugar referido. A las 18:45 horas del mismo día presenté a la persona detenida ante el Juzgado Cívico Municipal de Chihuahua, zona Oriente.";
+
+  test("recupera la fecha numérica del reporte para la entrega del mismo día", () => {
+    const datos = extraerCamposNarrativa(narrativa);
+    expect(datos.fechaEntrega).toBe("01/12/2026");
+    expect(datos.horaEntrega).toBe("18:45");
+  });
+
+  test("reconoce la referencia al lugar de los hechos en el registro de detención", () => {
+    expect(extraerCamposNarrativa(narrativa).detencionEnLugarDeHechos).toBe(true);
+    expect(extraerCamposNarrativa("Arribé al lugar referido. Más tarde procedí a la detención.").detencionEnLugarDeHechos).toBe(false);
+  });
+
+  test("deja vacía la fecha cuando el relato no permite resolver el mismo día", () => {
+    const sinFecha = narrativa.replace(" del 01/12/2026", "");
+    expect(extraerCamposNarrativa(sinFecha).fechaEntrega).toBe("");
+  });
+});

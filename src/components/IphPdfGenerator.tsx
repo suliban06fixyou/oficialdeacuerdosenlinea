@@ -372,6 +372,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   curpDetenido: string;
   domicilioDetenido: string;
   lugarDetencion: string;
+  detencionEnLugarDeHechos: boolean;
   documentoDetenido: string;
   autoridadEntrega: string;
   fechaEntrega: string;
@@ -429,7 +430,8 @@ export function extraerCamposNarrativa(narrativa: string): {
   const codigoPostal = obtener("c[oó]digo postal|C\\.?P\\.?") || grupoUbicacion(/(?:c[oó]digo postal|C\.?P\.?)[\s:#-]*(\d{5})/i);
   const entreCalle = obtener("entre calle|entre calles") || grupoUbicacion(/entre calles?\s+([^,.;]+?)(?=\s+y calle|,|[.;]|$)/i);
   const yCalle = obtener("y calle") || grupoUbicacion(/\by calle\s+([^,.;]+)/i);
-  const fechaNumerica = grupo(/(?:fecha(?: de los hechos)?|el d[ií]a|d[ií]a)\s*[:,-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i);
+  const fechaNumerica = grupo(/(?:fecha(?: de los hechos)?|el d[ií]a|d[ií]a)\s*[:,-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i)
+    || grupo(/\b(?:recibi[oó]|recibimos|recib[ií]|se recibi[oó])\s+(?:a las|siendo las)\s+[0-2]?\d:[0-5]\d\s+horas?\s+(?:del|de fecha)\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})\b(?=[^.;]{0,100}\b(?:reporte|evento|aviso|llamada)\b)/i);
   const meses: Record<string, string> = { enero: "01", febrero: "02", marzo: "03", abril: "04", mayo: "05", junio: "06", julio: "07", agosto: "08", septiembre: "09", octubre: "10", noviembre: "11", diciembre: "12" };
   const fechaEscrita = plano.match(/(?:\bfecha(?: de los hechos)?\s+|\bel d[ií]a\s+|(?:^|[.;]\s*)el\s+)(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})\b/i);
   const fechaGeneral = fechaNumerica || (fechaEscrita ? `${fechaEscrita[1]}/${meses[fechaEscrita[2].toLowerCase()]}/${fechaEscrita[3]}` : "");
@@ -457,6 +459,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   const lugarDetencion = obtener("lugar de la detenci[oó]n|domicilio de la detenci[oó]n|ubicaci[oó]n de la detenci[oó]n") ||
     grupo(/(?:la\s+)?detenci[oó]n\s+se\s+realiz[oó]\s+a\s+las\s+[0-2]?\d:[0-5]\d\s+horas?\s+en\s+(?:la\s+)?((?:calle|avenida|av\.|bulevar)[^.;]+)/i) ||
     grupo(/(?:se (?:procedi[oó] a su |realiz[oó] la )?detenci[oó]n|fue detenid[oa])\s+(?:en|sobre)\s+([^.;]+?)(?=\s+(?:a las|siendo las|para|por)|[.;]|$)/i);
+  const detencionEnLugarDeHechos = /\b(?:la detenci[oó]n se realiz[oó]|fue detenid[oa]|(?:proced[ií]|procedimos|se procedi[oó])\s+a\s+la\s+detenci[oó]n)[^.;]{0,65}\ben el (?:mismo lugar|lugar referido|lugar de los hechos)\b/i.test(plano);
   const documentoDetenido = obtener("documento de identificaci[oó]n|identificaci[oó]n presentada|credencial INE|licencia|pasaporte") || grupo(/(?:se identific[oó] con|present[oó])\s+(credencial INE|INE|licencia|pasaporte)/i);
   // El traslado a una comandancia identifica el destino, no acredita por sí
   // solo la entrega efectiva ni su fecha u hora.
@@ -484,7 +487,7 @@ export function extraerCamposNarrativa(narrativa: string): {
     latitud, longitud, numeroExterior, numeroInterior, codigoPostal, entreCalle, yCalle: yCalle || transversalCruce,
     fechaConocimiento, fechaArribo, fechaDetencion, tipoConocimiento, tipoLugar, horas,
     nombreDetenido, aliasDetenido, sexoDetenido, fechaNacimientoDetenido, nacionalidadDetenido,
-    curpDetenido, domicilioDetenido, lugarDetencion, documentoDetenido, autoridadEntrega, fechaEntrega, horaEntrega,
+    curpDetenido, domicilioDetenido, lugarDetencion, detencionEnLugarDeHechos, documentoDetenido, autoridadEntrega, fechaEntrega, horaEntrega,
     policiaEntrega, autoridadRecibe,
   };
 }
@@ -812,10 +815,11 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   const direccionHechos = extraerDireccionComparable(lugar);
   const direccionDetencion = extraerDireccionComparable(extraidos.lugarDetencion);
   const ubicacionesComparables = Boolean(direccionHechos && direccionDetencion);
-  const mismoLugar = /\b(?:la detenci[oó]n se realiz[oó]|fue detenid[oa])[^.;]{0,65}\ben el (?:mismo lugar|lugar referido|lugar de los hechos)\b/i.test(props.narrativa) || Boolean(direccionHechos && direccionDetencion &&
+  const mismoLugar = Boolean(direccionHechos && direccionDetencion &&
     direccionHechos.calle === direccionDetencion.calle &&
     direccionHechos.numero === direccionDetencion.numero &&
-    (!direccionHechos.colonia || !direccionDetencion.colonia || direccionHechos.colonia === direccionDetencion.colonia));
+    (!direccionHechos.colonia || !direccionDetencion.colonia || direccionHechos.colonia === direccionDetencion.colonia)) ||
+    (!extraidos.lugarDetencion && extraidos.detencionEnLugarDeHechos);
   const lugarDetencionComparar = extraidos.lugarDetencion.trim();
   if (mismoLugar) marcar(page3Detencion, 284, 75, font);
   else if (ubicacionesComparables) marcar(page3Detencion, 427, 75, font);
