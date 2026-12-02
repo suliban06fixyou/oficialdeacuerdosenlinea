@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extraerCamposNarrativa, extraerDatosUsoFuerza } from "../src/components/IphPdfGenerator";
+import { extraerCamposNarrativa, extraerDatosUsoFuerza, generarPdf } from "../src/components/IphPdfGenerator";
 
 describe("extracción del apartado de uso de la fuerza", () => {
   test("una detención sin detalles registra presencia y verbalización sin inventar esposas", () => {
@@ -322,5 +322,28 @@ describe("regresiones de extracción del IPH municipal", () => {
     expect(result.tipoConocimiento).toBe("llamada");
     expect(result.falta).toBe("una persona alterando el orden público");
     expect(result.fechaDetencion).toBe("");
+  });
+});
+
+describe("regresiones de la prueba del Asesor IPH", () => {
+  test("detiene la generación cuando el borrador contiene pendientes", async () => {
+    const datos = { oficial: "", folio: "", falta: "", lugar: "", horas: {} };
+    for (const narrativa of [
+      "Hecho en calle [pendiente: confirmar nombre].",
+      "Narrativa.\n[Pendientes por precisar en el IPH: confirmar la ubicación].",
+      "Nota final: existen inconsistencias.",
+    ]) {
+      await expect(generarPdf({ ...datos, narrativa })).rejects.toThrow("anotaciones pendientes");
+    }
+  });
+
+  test("distingue el traslado de la presentación en primera persona", () => {
+    const datos = extraerCamposNarrativa(
+      "El 1 de diciembre de 2026 recibí un reporte por 911 a través de la tableta sobre una persona alterando el orden público en la calle Ejemplo número 80, colonia Centro. A las 18:30 horas inicié el traslado a la Comandancia Centro y, a las 18:45 horas del mismo día, presenté a la persona detenida ante el Juzgado Cívico Municipal de Chihuahua para la puesta a disposición correspondiente.",
+    );
+    expect(datos.conocimientoReporte).toBe("una persona alterando el orden público");
+    expect(datos.autoridadEntrega).toBe("Juzgado Cívico Municipal de Chihuahua");
+    expect(datos.horaEntrega).toBe("18:45");
+    expect(datos.fechaEntrega).toBe("1/12/2026");
   });
 });
