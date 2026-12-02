@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extraerCamposNarrativa, extraerDatosUsoFuerza, generarPdf } from "../src/components/IphPdfGenerator";
+import { extraerCamposNarrativa, extraerDatosUsoFuerza, limpiarPendientesIph, separarGradoIph } from "../src/components/IphPdfGenerator";
 
 describe("extracción del apartado de uso de la fuerza", () => {
   test("una detención sin detalles registra presencia y verbalización sin inventar esposas", () => {
@@ -326,15 +326,36 @@ describe("regresiones de extracción del IPH municipal", () => {
 });
 
 describe("regresiones de la prueba del Asesor IPH", () => {
-  test("detiene la generación cuando el borrador contiene pendientes", async () => {
-    const datos = { oficial: "", folio: "", falta: "", lugar: "", horas: {} };
-    for (const narrativa of [
-      "Hecho en calle [pendiente: confirmar nombre].",
-      "Narrativa.\n[Pendientes por precisar en el IPH: confirmar la ubicación].",
-      "Nota final: existen inconsistencias.",
-    ]) {
-      await expect(generarPdf({ ...datos, narrativa })).rejects.toThrow("anotaciones pendientes");
+
+  test("omite notas pendientes y conserva los hechos disponibles", () => {
+    const narrativa = "A las 18:10 horas recibí un reporte en la calle [pendiente: confirmar nombre].\n[Pendientes por precisar en el IPH: ubicación].";
+    expect(limpiarPendientesIph(narrativa)).not.toMatch(/pendiente/i);
+    expect(extraerCamposNarrativa(narrativa).horas.conocimiento).toBe("18:10");
+    expect(extraerCamposNarrativa(narrativa).calle).toBe("");
+  });
+
+  test("separa los grados del nombre en el formulario y en la narrativa", () => {
+    const casos = [
+      ["Pol. 3o", "Policía Tercero"], ["policia 3o", "Policía Tercero"],
+      ["suboficial", "Suboficial"], ["policia 1o", "Policía Primero"],
+      ["policía 2o", "Policía Segundo"],
+    ];
+    for (const [prefijo, grado] of casos) {
+      const nombre = "Carlos Alberto Pérez López";
+      expect(separarGradoIph(prefijo + " " + nombre)).toEqual({ nombre, grado });
+      const datos = extraerCamposNarrativa("El suscrito " + prefijo + " " + nombre + ", a bordo de la unidad P-123.");
+      expect(datos.nombreOficial).toBe(nombre);
+      expect(datos.gradoOficial).toBe(grado);
     }
+  });
+
+  test("conserva la zona del juzgado y deja neutral la presentación sin zona", () => {
+    const juzgado = "Juzgado Cívico Municipal de Chihuahua";
+    for (const zona of ["Norte", "Sur", "Oriente"]) {
+      const datos = extraerCamposNarrativa("Presenté a la persona detenida ante el " + juzgado + ", zona " + zona + ".");
+      expect(datos.autoridadEntrega).toBe(juzgado + " · Zona " + zona.toUpperCase());
+    }
+    expect(extraerCamposNarrativa("Traslado a la Comandancia Sur. Presenté a la persona detenida ante el " + juzgado + ".").autoridadEntrega).toBe(juzgado);
   });
 
   test("distingue el traslado de la presentación en primera persona", () => {

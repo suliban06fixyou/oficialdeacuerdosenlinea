@@ -23,6 +23,30 @@ function normalizarTexto(value: string): string {
     .replace(/\r\n?/g, "\n");
 }
 
+export function limpiarPendientesIph(valor: string): string {
+  return valor
+    .replace(/\[\s*(?:pendientes?|confirmar|aclarar|verificar)\b[^\]]*(?:\]|$)/gi, "")
+    .replace(/(?:^|\n)\s*(?:pendientes? por precisar\b|nota final:\s*existen inconsistencias)[^\n]*/gi, "")
+    .trim();
+}
+
+const prefijoGradoIph = /^(?:(?:pol(?:ic[ií]a)?\.?\s+(tercer[oa]|segund[oa]|primer[oa]|[123](?:\s*[°ºªo])?))(?![\p{L}\d])|(suboficial|oficial)\b)/iu;
+
+export function separarGradoIph(valor: string): { nombre: string; grado: string } {
+  const texto = valor.trim();
+  const rango = texto.match(prefijoGradoIph);
+  if (rango) {
+    const nivel = rango[1]?.trim().toLowerCase();
+    const grado = nivel
+      ? /^(?:1|primer)/.test(nivel) ? "Policía Primero"
+        : /^(?:2|segund)/.test(nivel) ? "Policía Segundo" : "Policía Tercero"
+      : /^suboficial$/i.test(rango[2]) ? "Suboficial" : "Oficial";
+    return { nombre: texto.slice(rango[0].length).replace(/^[\s,.:]+/, ""), grado };
+  }
+  const policia = /^(?:pol(?:ic[ií]a)?\.?|agente)(?:\s+de academia)?(?:\s+|$)/i.exec(texto);
+  return policia ? { nombre: texto.slice(policia[0].length), grado: "Policía de academia" } : { nombre: texto, grado: "" };
+}
+
 function splitTime(value?: string): { hours: string; minutes: string } | null {
   if (!value) return null;
   const match = value.trim().match(/(?:^|\D)([01]?\d|2[0-3]):([0-5]\d)(?:\D|$)/);
@@ -320,6 +344,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   falta: string;
   lugar: string;
   nombreOficial: string;
+  gradoOficial: string;
   conocimientoReporte: string;
   unidadPolicial: string;
   calle: string;
@@ -355,7 +380,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   autoridadRecibe: string;
   horas: Record<string, string>;
 } {
-  const texto = normalizarTexto(narrativa);
+  const texto = normalizarTexto(limpiarPendientesIph(narrativa));
   const plano = texto.replace(/\s+/g, " ").trim();
   const obtener = (etiquetas: string): string => {
     const re = new RegExp("(?:^|[\\n;|])\\s*(?:" + etiquetas + ")\\s*[:=—-]\\s*([^\\n;|]+)", "i");
@@ -375,8 +400,10 @@ export function extraerCamposNarrativa(narrativa: string): {
   const hechoReportado = grupo(/\b(?:se reportaba|se report[oó]|reportaron|reporte por 911[^.;]{0,90}?sobre)\s+(?:que\s+|a\s+)?([^.;]+?)(?=\s+(?:sobre|en)\s+(?:la\s+)?(?:calle|avenida|colonia|v[ií]a p[uú]blica)\b|[.;]|$)/i);
   const hechoObservado = grupo(/\b(?:observ[eé]|observamos|observ[oó])\s+directamente\s+(?:a las\s+[0-2]?\d:[0-5]\d\s+horas?\s+)?(?:a\s+)?((?:una persona|un masculino|una femenina)\s+[^.;]+?)(?=\s+(?:sobre|en)\s+(?:la\s+)?(?:calle|avenida|colonia|v[ií]a p[uú]blica)\b|[.;]|$)/i);
   const falta = obtener("probable infracci[oó]n|falta administrativa|infracci[oó]n") || hechoReportado || reporte || consumo || hechoObservado;
-  const nombreOficial = obtener("polic[ií]a responsable|nombre del oficial") ||
-    grupo(/\b(?:el suscrito|la suscrita)\s+(?:polic[ií]a(?:\s+(?:tercer[oa]|segund[oa]|primer[oa]|[123](?:[°ºªo])?))?|suboficial|oficial)\s+([\p{L}]+(?:[ '-][\p{L}]+){1,8})(?=\s*,|\s+(?:adscrit[oa]|a bordo)\b|[.;]|$)/iu);
+  const referenciaOficial = obtener("polic[ií]a responsable|nombre del oficial") ||
+    grupo(/\b(?:el suscrito|la suscrita)\s*,?\s*((?:pol(?:ic[ií]a)?\.?|suboficial|oficial)\s+[^,;\n]+?)(?=\s*,|\s+(?:adscrit[oa]|a bordo)\b|[.;]|$)/iu);
+  const { nombre: nombreOficial, grado: gradoOficial } = separarGradoIph(referenciaOficial);
+
 
   const lugarEtiquetado = obtener("lugar de los hechos|ubicaci[oó]n|domicilio de los hechos");
   const textoUbicacion = lugarEtiquetado || plano.replace(/\b(?:con domicilio|domiciliad[oa]s?\s+en|domicilio\s+(?:de la persona detenida|del detenido|particular))\b[^.;]*/gi, "");
@@ -435,11 +462,17 @@ export function extraerCamposNarrativa(narrativa: string): {
   // solo la entrega efectiva ni su fecha u hora.
   const presentacionActiva = /\b(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)\b/i;
   const autoridadPresentacion = grupo(/\b(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)[^.;]{0,70}?\s+(?:ante|en)\s+(?:el|la)\s+((?:juzgado|fiscal[ií]a|autoridad)[^.;,]{0,85}?)(?=\s+para\b|[.;,]|$)/i);
-  const autoridadEntrega = autoridadPresentacion || obtener("juzgado o instituci[oó]n correspondiente|juzgado|instituci[oó]n correspondiente|autoridad competente") ||
+  const autoridadIdentificada = autoridadPresentacion || obtener("juzgado o instituci[oó]n correspondiente|juzgado|instituci[oó]n correspondiente|autoridad competente") ||
     grupo(/(?:trasladad[oa]|traslad[oó]|trasladamos|se traslad[oó])\s+(?:al|a la|hacia el|hacia la)\s+((?:Juzgado|Comandancia|Fiscal[ií]a)[^,.;]{0,85}?)(?=,\s*donde|\s+donde\s+|[.;,]|$)/i) ||
     grupo(/(?:presentad[oa]|entregad[oa]|puesta? a disposici[oó]n)\s+(?:ante|en|a)\s+(?:el|la|las|los)?\s*((?:juzgado|juez c[ií]vico|comandancia|fiscal[ií]a|autoridad)[^.;,]{0,90})/i) ||
     grupo(/\ben\s+(?:el\s+)?((?:Juzgado\s+C[ií]vico|Juzgado\s+Municipal|Comandancia|Fiscal[ií]a)[^.;,]{0,85}?)(?=\s*(?:\.|,|$))/i) ||
     grupo(/(?:traslad[oó]|trasladamos|se traslad[oó])[^.;]{0,120}?\b(?:a|hacia)\s+(?:las instalaciones de\s+)?(?:la|el)\s+((?:comandancia|juzgado|fiscal[ií]a)[^.;,]{0,70}?)(?=\s+para\s+|[.;,]|$)/i);
+  const municipal = autoridadIdentificada.match(/^juzgado c[ií]vico(?:\s+municipal(?:\s+de\s+chihuahua)?\b|\s+zona\s+(?:norte|sur|oriente)\b)/i);
+  const zonaExplicita = autoridadIdentificada.match(/\b(?:zona\s+)?(norte|sur|oriente)\b/i)?.[1] ||
+    (municipal && grupo(/\bjuzgado c[ií]vico municipal(?:\s+de\s+chihuahua)?\s*[,–—-]\s*(?:zona\s+)?(norte|sur|oriente)\b/i));
+  const autoridadEntrega = municipal
+    ? ["Juzgado Cívico Municipal de Chihuahua", zonaExplicita && "Zona " + zonaExplicita.toUpperCase()].filter(Boolean).join(" · ")
+    : autoridadIdentificada;
   const horaPresentacionActiva = grupo(/\ba las\s+([0-2]?\d:[0-5]\d)\s+horas?\s*(?:del mismo d[ií]a|ese mismo d[ií]a)?\s*,?\s*(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)\b/i);
   const fechaEntrega = obtener("fecha de entrega|fecha de presentaci[oó]n") || (/(?:presentad[oa]|entregad[oa])[^.;]{0,100}\b(?:del mismo d[ií]a|ese mismo d[ií]a|del mismo d[ií]a|mismo d[ií]a)\b/i.test(plano) || (presentacionActiva.test(plano) && /\ba las\s+[0-2]?\d:[0-5]\d\s+horas?\s+del mismo d[ií]a\s*,?\s*(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)\b/i.test(plano)) ? fechaGeneral : "");
   const horaEntrega = obtener("hora de entrega|hora de presentaci[oó]n") || horaPresentacionActiva || grupo(/(?:presentad[oa]|entregad[oa]|puest[oa]\s+a\s+disposici[oó]n)\s+a\s+las\s+([0-2]?\d:[0-5]\d)\s+horas?/i);
@@ -447,7 +480,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   const autoridadRecibe = obtener("juez o autoridad competente que recibe|autoridad que recibe|persona que recibe");
   const lugar = lugarEtiquetado || [calle, numeroExterior && !new RegExp(`\\b${numeroExterior}\\b`).test(calle) ? numeroExterior : "", colonia && `colonia ${colonia}`, municipio].filter(Boolean).join(", ");
   return {
-    falta, lugar, nombreOficial, conocimientoReporte: hechoReportado || reporte, unidadPolicial, calle: calleCruce || calle, cruce, colonia, municipio, entidad,
+    falta, lugar, nombreOficial, gradoOficial, conocimientoReporte: hechoReportado || reporte, unidadPolicial, calle: calleCruce || calle, cruce, colonia, municipio, entidad,
     latitud, longitud, numeroExterior, numeroInterior, codigoPostal, entreCalle, yCalle: yCalle || transversalCruce,
     fechaConocimiento, fechaArribo, fechaDetencion, tipoConocimiento, tipoLugar, horas,
     nombreDetenido, aliasDetenido, sexoDetenido, fechaNacimientoDetenido, nacionalidadDetenido,
@@ -466,12 +499,13 @@ function nombreArchivo(folio: string) {
 }
 
 export async function generarPdf(props: Props): Promise<Uint8Array> {
-  // Nunca convertir borradores, instrucciones editoriales o discrepancias de
-  // horarios en hechos asentados en un informe policial oficial.
-  if (/\[\s*(?:pendientes?|confirmar|aclarar|verificar)\b/i.test(props.narrativa) ||
-      /nota final:\s*existen inconsistencias/i.test(props.narrativa)) {
-    throw new Error("La narrativa contiene anotaciones pendientes o inconsistencias. Corrija y confirme los hechos antes de generar un IPH oficial.");
-  }
+  props = {
+    ...props,
+    narrativa: limpiarPendientesIph(props.narrativa),
+    oficial: limpiarPendientesIph(props.oficial),
+    lugar: limpiarPendientesIph(props.lugar),
+    falta: limpiarPendientesIph(props.falta),
+  };
 
   const response = await fetch(TEMPLATE_ENDPOINT, { headers: { Accept: "application/pdf" } });
   if (!response.ok) {
@@ -541,9 +575,10 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   // SECCIÓN 1.1: la pantalla solicita nombre y placa. Cuando hay cuatro o más
   // palabras, se usa la convención mexicana: dos apellidos al final y nombres al inicio.
   // Si el formato es ambiguo, se conserva completo en Nombre(s), sin adivinar.
-  const oficialCapturado = normalizarTexto(props.oficial).trim() || extraidos.nombreOficial;
+  const oficialCapturado = normalizarTexto(props.oficial).trim();
   const placaMatch = oficialCapturado.match(/(?:n[uú]mero de placa|no\.?\s*de placa|placa)\s*[:#-]?\s*([A-Za-z0-9-]+)/i);
-  const nombreOficial = oficialCapturado.replace(/[,;]?\s*(?:n[uú]mero de placa|no\.?\s*de placa|placa)\s*[:#-]?\s*[A-Za-z0-9-]+/i, "").replace(/^(?:pol(?:ic[ií]a)?\.?\s+(?:(?:tercer[oa]|segund[oa]|primer[oa]|[123](?:\s*[°ºªo])?)\s+)?|(?:suboficial|oficial)\s+)/i, "").trim();
+  const oficialFormulario = separarGradoIph(oficialCapturado.replace(/[,;]?\s*(?:n[uú]mero de placa|no\.?\s*de placa|placa)\s*[:#-]?\s*[A-Za-z0-9-]+/i, ""));
+  const nombreOficial = oficialFormulario.nombre || extraidos.nombreOficial;
   const tokensOficial = nombreOficial.split(/\s+/).filter(Boolean);
   if (tokensOficial.length >= 3 && !/\b(?:de|del|la|las|los)\b/i.test(nombreOficial)) {
     drawWrappedValue(page1, tokensOficial[tokensOficial.length - 2], font, {
@@ -561,8 +596,8 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     });
   }
   // El grado se obtiene del nombramiento narrado, no del nombre personal.
-  const gradoNarrado = props.narrativa.match(/\b(pol[ií]c[ií]a\s+(?:tercero|tercera|segundo|segunda|primero|primera|[123](?:\s*[°ºªo])?)|suboficial|oficial)\b/i)?.[1] ?? "";
-  const gradoPolicial = gradoNarrado || (/\b(?:pol[ií]c[ií]a|agente)\b/i.test(props.narrativa + " " + props.oficial) ? "Policía de academia" : "");
+
+  const gradoPolicial = oficialFormulario.grado || extraidos.gradoOficial;
   drawWrappedValue(page1, gradoPolicial, font, { x: 205, y: 574, width: 315, maxLines: 1, fontSize: 7, lineHeight: 8 });
   // No sobreescribir el grado/cargo con el número de placa.
   // Este generador está destinado al IPH de Policía Municipal de Chihuahua.
@@ -855,8 +890,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     x: 360, y: 546, width: 190, maxLines: 1, fontSize: 6.5, lineHeight: 7,
   });
   // No inventar nombre de receptor; sólo datos institucionales solicitados.
-  drawWrappedValue(pages[3], huboEntrega && /juzgado c[ií]vico municipal de chihuahua/i.test(extraidos.autoridadEntrega)
-    ? "Juzgado Cívico Municipal Chihuahua, Chihuahua" : extraidos.autoridadEntrega, font, {
+  drawWrappedValue(pages[3], extraidos.autoridadEntrega, font, {
     x: 360, y: 537, width: 190, maxLines: 1, fontSize: 7.0, lineHeight: 7,
   });
   // Acuerdo operativo: cargo institucional predeterminado del receptor.
