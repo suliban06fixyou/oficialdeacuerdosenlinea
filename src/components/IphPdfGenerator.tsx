@@ -25,11 +25,12 @@ function normalizarTexto(value: string): string {
 
 export function limpiarPendientesIph(valor: string): string {
   return valor
-    .replace(/(\.?)\s*(\[[^\[\]]*\])([ \t]*\.)?([ \t]*)/g, (completo, puntoAnterior, nota, puntoPosterior, espacioPosterior) => {
+    .replace(/(\.?)\s*(\[[^\[\]]*\])([ \t]*\.)?([ \t]*)/g, (completo, puntoAnterior, nota, puntoPosterior, espacioPosterior, posicion, original) => {
       const contenido = nota.slice(1, -1).trim();
       const esPendiente = /^(?:pendientes?|confirmar|aclarar|verificar)\b|:\s*pendientes?\b|\s[—–-]\s*pendientes?\b/i.test(contenido);
       if (!esPendiente) return completo;
-      if (puntoAnterior || puntoPosterior) return "." + espacioPosterior;
+      if (puntoAnterior) return "." + espacioPosterior;
+      if (puntoPosterior && original[posicion - 1] !== ".") return "." + espacioPosterior;
       return espacioPosterior || (completo.startsWith(" ") ? " " : "");
     })
     .replace(/\[\s*(?:pendientes?|confirmar|aclarar|verificar)\b[^\]\n]*$/gim, "")
