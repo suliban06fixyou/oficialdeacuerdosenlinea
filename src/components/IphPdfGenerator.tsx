@@ -30,7 +30,11 @@ export function limpiarPendientesIph(valor: string): string {
       const esPendiente = /^(?:pendientes?|confirmar|aclarar|verificar)\b|:\s*pendientes?\b|\s[—–-]\s*pendientes?\b/i.test(contenido);
       if (!esPendiente) return completo;
       if (puntoAnterior) return "." + espacioPosterior;
-      if (puntoPosterior && original[posicion - 1] !== ".") return "." + espacioPosterior;
+      if (puntoPosterior) {
+        const anterior = original.slice(0, posicion);
+        if (!anterior.trimEnd().endsWith(".")) return "." + espacioPosterior;
+        if (/\s$/.test(anterior)) return "";
+      }
       return espacioPosterior || (completo.startsWith(" ") ? " " : "");
     })
     .replace(/\[\s*(?:pendientes?|confirmar|aclarar|verificar)\b[^\]\n]*$/gim, "")
