@@ -1,3 +1,4 @@
+import { omitirNegacionNoDocumentada } from "@/lib/revision.prompt";
 import { Fragment, useMemo, useRef, useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -165,7 +166,7 @@ export default function RevisorIPH() {
   useEffect(() => {
     if (editadaPorUsuario) return;
     const sugerida = ultimaRevisionIA ? extraerNarrativaSugerida(ultimaRevisionIA.texto) : "";
-    setNarrativaFinal(sugerida || narrativa);
+    setNarrativaFinal(omitirNegacionNoDocumentada(sugerida, narrativa) || narrativa);
   }, [ultimaRevisionIA, narrativa, editadaPorUsuario]);
 
   async function enviarNarrativaLista() {

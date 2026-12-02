@@ -246,7 +246,7 @@ export function extraerDatosUsoFuerza(narrativa: string): { resistencia: string;
   // que estén expresamente narrados; una agresión verbal no se convierte por sí sola
   // en resistencia física ni justifica inferir un nivel de fuerza.
   const resistencia = frases
-    .filter((frase) => /resisten|se neg[oó] a (?:obedecer|seguir|acatar)|no (?:obedeci[oó]|acat[oó])|desobedeci[oó]|insult[oó]|insultos?|agresi[oó]n|agresiv[oa]s?|conductas? verbales? agresivas?|palabras ofensivas|se opuso|forceje|intent[oó] evadir|golpes?|patadas?|pu[nñ]etazos?|arma blanca|amenaz[oó]|empuj[oó]|empujones?|escupi[oó]|escupitajos?|agredi[oó]|intent[oó] golpear|intent[oó] huir|se resisti[oó]|jalone[oó]/i.test(frase))
+    .filter((frase) => /resisten|se neg[oó] a (?:obedecer|seguir|acatar)|no (?:obedeci[oó]|acat[oó])|desobedeci[oó]|insult[oó]|insultos?|agresi[oó]n|agresiv[oa]s?|conductas? verbales? agresivas?|palabras ofensivas|se opuso|forceje|intent[oó] evadir|golpes?|patadas?|pu[nñ]etazos?|arma blanca|amenaz[oó]|empuj(?:[oó]|ando|[áa]ndome|[áa]ndole|[áa]ndolo|[áa]ndola)|empujones?|escupi[oó]|escupitajos?|agredi[oó]|intent[oó] golpear|intent[oó] huir|se resisti[oó]|jalone[oó]/i.test(frase))
     .map((frase) => {
       // Conservar íntegra la conducta descrita y recortar únicamente
       // los antecedentes cuando la oración empieza con el arribo.
@@ -560,7 +560,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     }
   }
   const horas = { ...extraidos.horas, ...Object.fromEntries(Object.entries(props.horas).filter(([, value]) => Boolean(value?.trim()))) };
-  const textos = [props.oficial, falta, lugar, props.narrativa].map(normalizarTexto);
+  const textos = [props.oficial, props.folio, falta, lugar, props.narrativa].map(normalizarTexto);
   if (textos.some((texto) => /[^\u0000-\u00FF]/u.test(texto))) {
     throw new Error(
       "El texto contiene algún símbolo o carácter que la fuente del formato oficial no puede representar. Sustituya ese símbolo por texto sencillo; la narrativa no se recortará ni se eliminarán caracteres automáticamente.",
@@ -585,6 +585,12 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const pages = pdf.getPages();
   const page1 = pages[0];
+  const folioCapturado = limpiarPendientesIph(normalizarTexto(props.folio));
+  if (folioCapturado) {
+    drawWrappedValue(page1, `Folio de llamada / flagrancia: ${folioCapturado}`, font, {
+      x: 24, y: 705, width: 213, maxLines: 2, fontSize: 7, lineHeight: 8,
+    });
+  }
   const page2Narrativa = pages[1];
   const page3Detencion = pages[2];
 

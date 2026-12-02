@@ -1,3 +1,4 @@
+import { omitirNegacionNoDocumentada } from "../src/lib/revision.prompt";
 import { describe, expect, test } from "bun:test";
 import { extraerCamposNarrativa, extraerDatosUsoFuerza, limpiarPendientesIph, separarGradoIph } from "../src/components/IphPdfGenerator";
 
@@ -406,4 +407,16 @@ test("limpia las notas pospuestas del Asesor sin borrar hechos ni signos necesar
   expect(limpiarPendientesIph(relato)).toBe(
     "Hechos en la vía pública. Apliqué una técnica de sujeción y coloqué candados de mano. Conservé el aviso [P-842].",
   );
+});
+
+test("rescata la agresión cuando el Asesor reescribe empujó como empujándome", () => {
+  const frase = "La persona reaccionó empujándome.";
+  expect(extraerDatosUsoFuerza(frase).resistencia).toBe(frase);
+});
+
+test("omite la negación añadida sobre arsenal y conserva los hechos documentados", () => {
+  const original = "La persona me empujó. Se colocaron candados de mano.";
+  const sugerida = "La persona reaccionó empujándome. No se empleó arsenal adicional. Se colocaron candados de mano.";
+  expect(omitirNegacionNoDocumentada(sugerida, original)).toBe("La persona reaccionó empujándome. Se colocaron candados de mano.");
+  expect(omitirNegacionNoDocumentada(sugerida, original + " No se empleó arsenal adicional.")).toBe(sugerida);
 });
