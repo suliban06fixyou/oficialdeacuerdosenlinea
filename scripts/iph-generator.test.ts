@@ -400,3 +400,10 @@ test("recupera el domicilio declarado sin mezclarlo con el lugar del hecho", () 
   expect(domicilio.numeroExterior).toBe("67");
   expect(domicilio.colonia).toBe("Obrera");
 });
+
+test("limpia las notas pospuestas del Asesor sin borrar hechos ni signos necesarios", () => {
+  const relato = "Hechos en la vía pública. [Coordenadas georreferenciadas: pendiente]. Apliqué una técnica de sujeción [especificar técnica: pendiente] y coloqué candados de mano. [Testigos identificados: pendiente]. [Objetos asegurados: pendiente]. Conservé el aviso [P-842].";
+  expect(limpiarPendientesIph(relato)).toBe(
+    "Hechos en la vía pública. Apliqué una técnica de sujeción y coloqué candados de mano. Conservé el aviso [P-842].",
+  );
+});

@@ -27,13 +27,13 @@ globalThis.fetch = async (input) => {
 try {
   // Caso de referencia aprobado: todos los datos son ficticios.
   const narrativa = [
-    "El día 2 de noviembre de 2026, el suscrito Policía Tercero Carlos Alberto Ramírez López, adscrito a la Dirección de Seguridad Pública Municipal de Chihuahua, Chihuahua, a bordo de la unidad P-123, recibió a las 20:15 horas un evento del sistema de emergencias 911 mediante la tableta electrónica de la unidad, en el que se reportaba a una persona del sexo masculino alterando el orden público en la calle Reforma número 150, colonia Centro, municipio de Chihuahua, Chihuahua.",
+    "El día 2 de noviembre de 2026, el suscrito Policía Tercero Carlos Alberto Ramírez López, adscrito a la Dirección de Seguridad Pública Municipal de Chihuahua, Chihuahua, a bordo de la unidad P-123, recibió a las 20:15 horas un evento del sistema de emergencias 911 mediante la tableta electrónica de la unidad, en el que se reportaba a una persona del sexo masculino alterando el orden público en la calle Reforma número 150, colonia Centro, municipio de Chihuahua, Chihuahua. [Coordenadas georreferenciadas: pendiente].",
     "A las 20:22 horas arribé al lugar señalado, ubicado en la vía pública, donde observé a un masculino que gritaba palabras ofensivas a los transeúntes. Me identifiqué como policía municipal y le indiqué mediante comandos verbales que cesara su conducta.",
-    "La persona comenzó a insultarme, se negó a obedecer las indicaciones e intentó retirarse del lugar. Al aproximarme para realizar la intervención, el masculino me empujó con ambas manos e intentó lanzar una patada, por lo que apliqué una técnica de sujeción y control físico para impedir que continuara la agresión.",
+    "La persona comenzó a insultarme, se negó a obedecer las indicaciones e intentó retirarse del lugar. Al aproximarme para realizar la intervención, el masculino me empujó con ambas manos e intentó lanzar una patada, por lo que apliqué una técnica de sujeción [especificar técnica: pendiente] y control físico para impedir que continuara la agresión.",
     "Una vez controlada la situación, procedí a colocarle los candados de mano, verificando su correcta colocación. La detención se realizó a las 20:30 horas en la calle Reforma número 150, colonia Centro, municipio de Chihuahua, Chihuahua.",
     "La persona detenida manifestó llamarse José Manuel Hernández García, de sexo masculino, nacionalidad mexicana, nacido el 15 de marzo de 1995, con domicilio en calle Libertad número 245, colonia Obrera, municipio de Chihuahua, Chihuahua. Manifestó no contar en ese momento con documento de identificación.",
     "Posteriormente, el detenido fue trasladado al Juzgado Cívico Municipal de Chihuahua, donde fue presentado a las 21:05 horas del mismo día ante la autoridad competente.",
-    "No se observaron lesiones visibles en la persona detenida ni en el oficial interviniente. No fue necesaria asistencia médica.",
+    "No se observaron lesiones visibles en la persona detenida ni en el oficial interviniente. No fue necesaria asistencia médica. [Testigos identificados: pendiente]. [Objetos asegurados: pendiente].",
   ].join("\n\n");
 
   const { extraerCamposNarrativa } = await import("../src/components/IphPdfGenerator.tsx");
