@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 interface Props {
@@ -927,19 +927,10 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
 
 export default function IphPdfGenerator(props: Props) {
   const [generando, setGenerando] = useState(false);
-  const [pdfUrl, setPdfUrl] = useState("");
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [filename, setFilename] = useState("IPH-infracciones-administrativas.pdf");
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
-
-  useEffect(() => {
-    return () => {
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    };
-  }, [pdfUrl]);
-
-  const listo = useMemo(() => Boolean(pdfUrl && pdfBlob), [pdfUrl, pdfBlob]);
 
   async function generar() {
     setGenerando(true);
@@ -949,9 +940,7 @@ export default function IphPdfGenerator(props: Props) {
       const bytes = await generarPdf(props);
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       const blob = new Blob([buffer], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
       setPdfBlob(blob);
-      setPdfUrl(url);
       setFilename(nombreArchivo(props.folio));
     } catch (cause) {
       setError(
@@ -1015,7 +1004,7 @@ export default function IphPdfGenerator(props: Props) {
         className="w-full rounded-xl px-4 py-3 font-semibold text-accent-foreground disabled:cursor-wait disabled:opacity-70"
         style={{ backgroundImage: "var(--gradient-dorado)" }}
       >
-        {generando ? "Generando PDF oficial..." : "Generar PDF oficial"}
+        {generando ? "Generando reporte IPH..." : "Generar Reporte IPH"}
       </button>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -1030,17 +1019,16 @@ export default function IphPdfGenerator(props: Props) {
 
       {aviso && <p role="status" className="text-sm text-muted-foreground">{aviso}</p>}
 
-      {listo && (
+      {pdfBlob && (
         <div className="fixed inset-0 z-[100] flex flex-col bg-background">
           <header className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <div className="min-w-0">
-              <h2 className="text-base font-bold">Vista previa del IPH</h2>
+              <h2 className="text-base font-bold">Reporte IPH listo</h2>
               <p className="truncate text-xs text-muted-foreground">{filename}</p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setPdfUrl("");
                 setPdfBlob(null);
               }}
               className="rounded-lg border px-3 py-2 text-sm"
@@ -1049,13 +1037,9 @@ export default function IphPdfGenerator(props: Props) {
             </button>
           </header>
 
-          <div className="min-h-0 flex-1 bg-muted">
-            <iframe
-              title="Vista previa del Informe Policial Homologado"
-              src={pdfUrl}
-              className="h-full w-full border-0"
-            />
-          </div>
+          <p className="flex-1 px-4 py-5 text-sm text-muted-foreground">
+            Guarda el reporte en tu dispositivo o compártelo como PDF.
+          </p>
 
           <footer className="grid grid-cols-1 gap-3 border-t bg-background p-3 sm:grid-cols-2 sm:p-4">
             <button
