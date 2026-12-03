@@ -307,14 +307,14 @@ export default function RevisorIPH() {
         </div>
       )}
 
-      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-[1.05fr_1fr]">
+      <main className={`mx-auto grid max-w-6xl gap-5 px-4 py-6 ${paso === "cronologia" ? "" : "lg:grid-cols-[1.05fr_1fr]"}`}>
         <section className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-placa)]">
           {paso === "cronologia" && (
             <div className="space-y-4">
               <div>
                 <h2 className="texto-institucional text-lg font-bold">Secuencia cronológica</h2>
                 <p className="text-sm text-muted-foreground">
-                  Orden unidireccional obligatorio, formato de 24 horas (00:00 a 23:59).
+                  Captura las horas en orden, en formato de 24 horas (HH:mm).
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -329,7 +329,7 @@ export default function RevisorIPH() {
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block text-muted-foreground">Folio llamada / Flagrancia (observacion directa)</span>
+                  <span className="mb-1 block text-muted-foreground">Folio de llamada o flagrancia</span>
                   <input
                     value={folio}
                     onChange={(e) => setFolio(e.target.value)}
@@ -504,7 +504,7 @@ export default function RevisorIPH() {
         </section>
 
         <section
-          className="flex max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]"
+          className={`${paso === "cronologia" ? "hidden" : "flex"} max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]`}
           style={{
             backgroundImage: `linear-gradient(oklch(0.16 0.05 258 / 0.86), oklch(0.16 0.05 258 / 0.94)), url(${fondoChat})`,
             backgroundSize: "cover",
