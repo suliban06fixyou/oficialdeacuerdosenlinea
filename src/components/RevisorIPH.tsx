@@ -133,7 +133,9 @@ export default function RevisorIPH() {
         "Buen día, oficial. Soy su asesor de revisión de narrativas IPH. Capture las horas de la intervención y su narrativa; después le indicaré los hallazgos cronológicos, las preguntas esenciales faltantes y las correcciones de estilo policial.",
     },
   ]);
+  const mostrarAsesor = paso === "revision" || paso === "envio";
   const finChat = useRef<HTMLDivElement>(null);
+  const campoNarrativa = useRef<HTMLTextAreaElement>(null);
   const revisar = useServerFn(revisarNarrativa);
   const obtenerEstadisticas = useServerFn(obtenerEstadisticasUso);
   const [estadisticas, setEstadisticas] = useState<{ hoy: number; limiteDiario: number; disponible: number; porcentaje: number; totalSemana: number; dispositivosHoy: number } | null>(null);
@@ -307,7 +309,7 @@ export default function RevisorIPH() {
         </div>
       )}
 
-      <main className={`mx-auto grid max-w-6xl gap-5 px-4 py-6 ${paso === "cronologia" ? "" : "lg:grid-cols-[1.05fr_1fr]"}`}>
+      <main className={`mx-auto grid max-w-6xl gap-5 px-4 py-6 ${mostrarAsesor ? "lg:grid-cols-[1.05fr_1fr]" : ""}`}>
         <section className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-placa)]">
           {paso === "cronologia" && (
             <div className="space-y-4">
@@ -422,6 +424,9 @@ export default function RevisorIPH() {
                 </p>
               </div>
               <textarea
+                ref={campoNarrativa}
+                aria-label="Narrativa de los hechos"
+                aria-describedby="ayuda-dictado-iph"
                 value={narrativa}
                 onChange={(e) => setNarrativa(e.target.value)}
                 rows={14}
@@ -429,6 +434,19 @@ export default function RevisorIPH() {
                 placeholder="Siendo las 21:40 horas del día... el suscrito, en calidad de primer respondiente, tuvo conocimiento..."
                 className="w-full rounded-xl border border-input bg-secondary/30 p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
               />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <button
+                  type="button"
+                  aria-describedby="ayuda-dictado-iph"
+                  onClick={() => campoNarrativa.current?.focus()}
+                  className="min-h-11 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                >
+                  Dictado por Voz
+                </button>
+                <p id="ayuda-dictado-iph" className="text-xs text-muted-foreground">
+                  Al abrir el teclado, toca su micrófono para dictar.
+                </p>
+              </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{narrativa.trim().length} caracteres</span>
                 <span>
@@ -441,7 +459,7 @@ export default function RevisorIPH() {
                 className="w-full rounded-xl px-4 py-3 font-semibold text-accent-foreground disabled:opacity-60"
                 style={{ backgroundImage: "var(--gradient-dorado)" }}
               >
-                {cargando ? "Revisando..." : "Revisar narrativa"}
+                {cargando ? "Revisando..." : "Siguiente paso revisar Narrativa"}
               </button>
             </div>
           )}
@@ -504,7 +522,7 @@ export default function RevisorIPH() {
         </section>
 
         <section
-          className={`${paso === "cronologia" ? "hidden" : "flex"} max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]`}
+          className={`${mostrarAsesor ? "flex" : "hidden"} max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]`}
           style={{
             backgroundImage: `linear-gradient(oklch(0.16 0.05 258 / 0.86), oklch(0.16 0.05 258 / 0.94)), url(${fondoChat})`,
             backgroundSize: "cover",
