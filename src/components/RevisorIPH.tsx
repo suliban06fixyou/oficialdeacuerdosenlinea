@@ -133,6 +133,7 @@ export default function RevisorIPH() {
         "Buen día, oficial. Soy su asesor de revisión de narrativas IPH. Capture las horas de la intervención y su narrativa; después le indicaré los hallazgos cronológicos, las preguntas esenciales faltantes y las correcciones de estilo policial.",
     },
   ]);
+  const revisandoNarrativa = paso === "revision" && cargando;
   const mostrarAsesor = paso === "revision" || paso === "envio";
   const finChat = useRef<HTMLDivElement>(null);
   const campoNarrativa = useRef<HTMLTextAreaElement>(null);
@@ -546,7 +547,7 @@ export default function RevisorIPH() {
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
-            {mensajes.map((m) => (
+            {!revisandoNarrativa && mensajes.map((m) => (
               <Fragment key={m.id}>
                 <div
                   className={`max-w-[92%] rounded-2xl border px-3 py-2 text-sm whitespace-pre-wrap ${
@@ -578,8 +579,8 @@ export default function RevisorIPH() {
               </Fragment>
             ))}
             {cargando && (
-              <div className="max-w-[60%] rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground">
-                Revisando cronología, preguntas esenciales y estilo...
+              <div role="status" className="rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground">
+                Revisando cronología, preguntas esenciales y estilo. Por favor, espere.
               </div>
             )}
             <div ref={finChat} />
@@ -587,6 +588,7 @@ export default function RevisorIPH() {
 
           <div className="space-y-2 border-t border-border/60 bg-card/70 p-3">
             <input
+              hidden={revisandoNarrativa}
               value={pregunta}
               onChange={(e) => setPregunta(e.target.value)}
               onKeyDown={(e) => {
