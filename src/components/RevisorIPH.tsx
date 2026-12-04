@@ -1,4 +1,5 @@
-import { Fragment, useMemo, useRef, useState, useEffect } from "react";
+import { omitirNegacionNoDocumentada } from "@/lib/revision.prompt";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   HORAS_VACIAS,
@@ -12,7 +13,7 @@ import {
 import { obtenerEstadisticasUso, revisarNarrativa } from "@/lib/revision.functions";
 import logoDspm from "@/assets/logo-dspm-oficial.png.asset.json";
 import oficialAcuerdos from "@/assets/oficial-acuerdos-nn.jpg.asset.json";
-import IphPdfGenerator from "./IphPdfGenerator";
+import IphPdfGenerator, { extraerCamposNarrativa } from "./IphPdfGenerator";
 const fondoChat = "/fondo-chat.jpg";
 
 type Paso = "cronologia" | "narrativa" | "revision" | "envio";
@@ -116,23 +117,18 @@ export default function RevisorIPH() {
   const [folio, setFolio] = useState("");
   const [faltaODelito, setFaltaODelito] = useState("");
   const [lugar, setLugar] = useState("");
-  const [pregunta, setPregunta] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [narrativaRevisada, setNarrativaRevisada] = useState("");
   const [narrativaFinal, setNarrativaFinal] = useState("");
-  const [editadaPorUsuario, setEditadaPorUsuario] = useState(false);
   const [avisoEnvio, setAvisoEnvio] = useState("");
   const [menuEnvio, setMenuEnvio] = useState(false);
 
   const datosHecho: DatosHecho = useMemo(() => ({ faltaODelito, lugar }), [faltaODelito, lugar]);
-  const [mensajes, setMensajes] = useState<Mensaje[]>([
-    {
-      id: "bienvenida",
-      autor: "asesor",
-      texto:
-        "Buen día, oficial. Soy su asesor de revisión de narrativas IPH. Capture las horas de la intervención y su narrativa; después le indicaré los hallazgos cronológicos, las preguntas esenciales faltantes y las correcciones de estilo policial.",
-    },
-  ]);
+  const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  const revisandoNarrativa = paso === "revision" && cargando;
+  const mostrarAsesor = paso === "revision" || paso === "envio";
   const finChat = useRef<HTMLDivElement>(null);
+  const campoNarrativa = useRef<HTMLTextAreaElement>(null);
   const revisar = useServerFn(revisarNarrativa);
   const obtenerEstadisticas = useServerFn(obtenerEstadisticasUso);
   const [estadisticas, setEstadisticas] = useState<{ hoy: number; limiteDiario: number; disponible: number; porcentaje: number; totalSemana: number; dispositivosHoy: number } | null>(null);
@@ -163,10 +159,19 @@ export default function RevisorIPH() {
   }, [obtenerEstadisticas]);
 
   useEffect(() => {
-    if (editadaPorUsuario) return;
     const sugerida = ultimaRevisionIA ? extraerNarrativaSugerida(ultimaRevisionIA.texto) : "";
-    setNarrativaFinal(sugerida || narrativa);
-  }, [ultimaRevisionIA, narrativa, editadaPorUsuario]);
+    setNarrativaFinal(omitirNegacionNoDocumentada(sugerida, narrativa) || narrativa);
+  }, [ultimaRevisionIA, narrativa]);
+
+  const narrativaParaPdf = useMemo(() => {
+    if (narrativaRevisada !== narrativa || !narrativaFinal.trim()) return narrativa.trim();
+    const horasCapturadas = extraerCamposNarrativa(narrativa).horas;
+    const horasRevisadas = extraerCamposNarrativa(narrativaFinal).horas;
+    const conservaHoras = Object.entries(horasCapturadas).every(
+      ([evento, hora]) => horasRevisadas[evento] === hora,
+    );
+    return conservaHoras ? narrativaFinal.trim() : narrativa.trim();
+  }, [narrativa, narrativaFinal, narrativaRevisada]);
 
   async function enviarNarrativaLista() {
     const texto = narrativaFinal.trim();
@@ -212,7 +217,6 @@ export default function RevisorIPH() {
     }
     setPaso("revision");
     setCargando(true);
-    if (pregunta.trim()) agregar("oficial", pregunta.trim());
     try {
       const resultado = await revisar({
         data: {
@@ -221,11 +225,10 @@ export default function RevisorIPH() {
           faltaODelito: faltaODelito.trim() || undefined,
           lugar: lugar.trim() || undefined,
           hallazgosLocales: hallazgos.map((h) => `${h.categoria}: ${h.titulo} — ${h.detalle}`),
-          pregunta: pregunta.trim() || undefined,
         },
       });
+      setNarrativaRevisada(narrativa);
       agregar("asesor", resultado.texto, `ia-${Date.now()}`);
-      setPregunta("");
     } catch (error) {
       agregar("asesor", `No fue posible completar la revisión: ${(error as Error).message}`);
     } finally {
@@ -306,14 +309,14 @@ export default function RevisorIPH() {
         </div>
       )}
 
-      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-[1.05fr_1fr]">
+      <main className={`mx-auto grid max-w-6xl gap-5 px-4 py-6 ${mostrarAsesor ? "lg:grid-cols-[1.05fr_1fr]" : ""}`}>
         <section className="rounded-2xl border border-border bg-card p-5 shadow-[var(--shadow-placa)]">
           {paso === "cronologia" && (
             <div className="space-y-4">
               <div>
                 <h2 className="texto-institucional text-lg font-bold">Secuencia cronológica</h2>
                 <p className="text-sm text-muted-foreground">
-                  Orden unidireccional obligatorio, formato de 24 horas (00:00 a 23:59).
+                  Captura las horas en orden, en formato de 24 horas (HH:mm).
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -328,7 +331,7 @@ export default function RevisorIPH() {
                   />
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block text-muted-foreground">Folio llamada / Flagrancia (observacion directa)</span>
+                  <span className="mb-1 block text-muted-foreground">Folio de llamada o flagrancia</span>
                   <input
                     value={folio}
                     onChange={(e) => setFolio(e.target.value)}
@@ -371,7 +374,7 @@ export default function RevisorIPH() {
                       value={horas[p.key]}
                       onChange={(e) => {
                         const hora = formatearHora24(e.target.value);
-                        setHoras({ ...horas, [p.key]: hora });
+                        setHoras((prev) => ({ ...prev, [p.key]: hora }));
                       }}
                       onBlur={(e) => {
                         const hora = e.target.value;
@@ -421,6 +424,9 @@ export default function RevisorIPH() {
                 </p>
               </div>
               <textarea
+                ref={campoNarrativa}
+                aria-label="Narrativa de los hechos"
+                aria-describedby="ayuda-dictado-iph"
                 value={narrativa}
                 onChange={(e) => setNarrativa(e.target.value)}
                 rows={14}
@@ -428,6 +434,19 @@ export default function RevisorIPH() {
                 placeholder="Siendo las 21:40 horas del día... el suscrito, en calidad de primer respondiente, tuvo conocimiento..."
                 className="w-full rounded-xl border border-input bg-secondary/30 p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
               />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <button
+                  type="button"
+                  aria-describedby="ayuda-dictado-iph"
+                  onClick={() => campoNarrativa.current?.focus()}
+                  className="min-h-11 rounded-xl bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                >
+                  Dictado por Voz
+                </button>
+                <p id="ayuda-dictado-iph" className="text-xs text-muted-foreground">
+                  Al abrir el teclado, toca su micrófono para dictar.
+                </p>
+              </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>{narrativa.trim().length} caracteres</span>
                 <span>
@@ -440,7 +459,7 @@ export default function RevisorIPH() {
                 className="w-full rounded-xl px-4 py-3 font-semibold text-accent-foreground disabled:opacity-60"
                 style={{ backgroundImage: "var(--gradient-dorado)" }}
               >
-                {cargando ? "Revisando..." : "Revisar narrativa"}
+                {cargando ? "Revisando..." : "Siguiente paso revisar Narrativa"}
               </button>
             </div>
           )}
@@ -471,12 +490,6 @@ export default function RevisorIPH() {
               >
                 {cargando ? "Consultando al asesor..." : "Volver a revisar con el asesor"}
               </button>
-              <button
-                onClick={() => setPaso("envio")}
-                className="w-full rounded-xl border border-border bg-secondary/50 px-4 py-3 font-semibold"
-              >
-                Continuar al envío
-              </button>
             </div>
           )}
 
@@ -495,15 +508,14 @@ export default function RevisorIPH() {
                 </div>
               )}
               <p className="rounded-xl border border-border bg-secondary/30 p-3 text-sm text-muted-foreground">
-                Edite la narrativa sugerida en el cuadro del chat del Asesor IPH y presione ahí
-                “Copiar / compartir narrativa”.
+                Puedes generar el reporte o copiar y compartir la narrativa.
               </p>
             </div>
           )}
         </section>
 
         <section
-          className="flex max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]"
+          className={`${mostrarAsesor ? "flex" : "hidden"} max-h-[70vh] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-border shadow-[var(--shadow-placa)]`}
           style={{
             backgroundImage: `linear-gradient(oklch(0.16 0.05 258 / 0.86), oklch(0.16 0.05 258 / 0.94)), url(${fondoChat})`,
             backgroundSize: "cover",
@@ -527,9 +539,9 @@ export default function RevisorIPH() {
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
-            {mensajes.map((m) => (
-              <Fragment key={m.id}>
-                <div
+            {!revisandoNarrativa && mensajes.map((m) => (
+              <div
+                  key={m.id}
                   className={`max-w-[92%] rounded-2xl border px-3 py-2 text-sm whitespace-pre-wrap ${
                     m.autor === "asesor"
                       ? "border-border bg-card/85"
@@ -538,59 +550,27 @@ export default function RevisorIPH() {
                 >
                   {m.autor === "asesor" ? <TextoAsesor texto={m.texto} /> : m.texto}
                 </div>
-                {m.id === "bienvenida" && (
-                  <div className="max-w-[92%] rounded-2xl border border-border bg-card/85 px-3 py-2">
-                    <span className="mb-1 block text-xs text-muted-foreground">
-                      Narrativa corregida sugerida (editable)
-                    </span>
-                    <textarea
-                      value={narrativaFinal}
-                      onChange={(e) => {
-                        setNarrativaFinal(e.target.value);
-                        setEditadaPorUsuario(true);
-                      }}
-                      rows={5}
-                      maxLength={20000}
-                      placeholder="Aquí aparecerá la narrativa sugerida por el asesor para su edición."
-                      className="w-full rounded-xl border border-input bg-secondary/30 p-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
-                    />
-                  </div>
-                )}
-              </Fragment>
             ))}
             {cargando && (
-              <div className="max-w-[60%] rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground">
-                Revisando cronología, preguntas esenciales y estilo...
+              <div role="status" className="rounded-2xl border border-border bg-card/85 px-3 py-2 text-sm text-muted-foreground">
+                Revisando cronología, preguntas esenciales y estilo. Por favor, espere.
               </div>
             )}
             <div ref={finChat} />
           </div>
 
           <div className="space-y-2 border-t border-border/60 bg-card/70 p-3">
-            <input
-              value={pregunta}
-              onChange={(e) => setPregunta(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !cargando) {
-                  e.preventDefault();
-                  pedirRevision();
-                }
-              }}
-              maxLength={500}
-              placeholder="Pregunte al asesor: ¿cómo redacto el aseguramiento?"
-              className="w-full rounded-xl border border-input bg-secondary/40 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
-            />
             <IphPdfGenerator
               oficial={oficial}
               folio={folio}
               falta={faltaODelito}
               lugar={lugar}
               horas={horas}
-              narrativa={narrativaFinal.trim() || narrativa.trim()}
+              narrativa={narrativaParaPdf}
             />
             <button
               onClick={enviarNarrativaLista}
-              className="w-full rounded-xl border border-border px-4 py-2 text-sm font-semibold"
+              className="w-full rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-600"
             >
               Copiar / compartir narrativa
             </button>
