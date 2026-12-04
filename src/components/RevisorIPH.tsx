@@ -13,7 +13,7 @@ import {
 import { obtenerEstadisticasUso, revisarNarrativa } from "@/lib/revision.functions";
 import logoDspm from "@/assets/logo-dspm-oficial.png.asset.json";
 import oficialAcuerdos from "@/assets/oficial-acuerdos-nn.jpg.asset.json";
-import IphPdfGenerator from "./IphPdfGenerator";
+import IphPdfGenerator, { extraerCamposNarrativa } from "./IphPdfGenerator";
 const fondoChat = "/fondo-chat.jpg";
 
 type Paso = "cronologia" | "narrativa" | "revision" | "envio";
@@ -113,6 +113,26 @@ export default function RevisorIPH() {
   const [paso, setPaso] = useState<Paso>("cronologia");
   const [horas, setHoras] = useState<Horas>(HORAS_VACIAS);
   const [narrativa, setNarrativa] = useState("");
+  const [preferirCronologia, setPreferirCronologia] = useState<Partial<Record<keyof Horas, boolean>>>({});
+  const horasNarradas = useMemo(() => extraerCamposNarrativa(narrativa).horas, [narrativa]);
+  const ultimasHoras = Object.fromEntries(PASOS_CRONOLOGICOS.flatMap(({ key }) => {
+    const horaCapturada = esHora24Valida(horas[key]) ? horas[key] : "";
+    const horaNarrada = horasNarradas[key] || "";
+    const ultima = preferirCronologia[key] ? horaCapturada || horaNarrada : horaNarrada || horaCapturada;
+    return ultima ? [[key, ultima]] : [];
+  }));
+
+  function cambiarNarrativa(texto: string) {
+    const nuevasHoras = extraerCamposNarrativa(texto).horas;
+    setPreferirCronologia((prev) => {
+      const siguientes = { ...prev };
+      for (const { key } of PASOS_CRONOLOGICOS) {
+        if (nuevasHoras[key] !== horasNarradas[key]) delete siguientes[key];
+      }
+      return siguientes;
+    });
+    setNarrativa(texto);
+  }
   const [oficial, setOficial] = useState("");
   const [folio, setFolio] = useState("");
   const [faltaODelito, setFaltaODelito] = useState("");
@@ -362,7 +382,8 @@ export default function RevisorIPH() {
                       value={horas[p.key]}
                       onChange={(e) => {
                         const hora = formatearHora24(e.target.value);
-                        setHoras({ ...horas, [p.key]: hora });
+                        setHoras((prev) => ({ ...prev, [p.key]: hora }));
+                        if (esHora24Valida(hora)) setPreferirCronologia((prev) => ({ ...prev, [p.key]: true }));
                       }}
                       onBlur={(e) => {
                         const hora = e.target.value;
@@ -416,7 +437,7 @@ export default function RevisorIPH() {
                 aria-label="Narrativa de los hechos"
                 aria-describedby="ayuda-dictado-iph"
                 value={narrativa}
-                onChange={(e) => setNarrativa(e.target.value)}
+                onChange={(e) => cambiarNarrativa(e.target.value)}
                 rows={14}
                 maxLength={20000}
                 placeholder="Siendo las 21:40 horas del día... el suscrito, en calidad de primer respondiente, tuvo conocimiento..."
@@ -554,6 +575,7 @@ export default function RevisorIPH() {
               falta={faltaODelito}
               lugar={lugar}
               horas={horas}
+              ultimasHoras={ultimasHoras}
               narrativa={narrativaFinal.trim() || narrativa.trim()}
             />
             <button

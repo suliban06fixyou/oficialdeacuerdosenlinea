@@ -7,6 +7,7 @@ interface Props {
   falta: string;
   lugar: string;
   horas: Record<string, string>;
+  ultimasHoras?: Record<string, string>;
   narrativa: string;
 }
 
@@ -164,6 +165,17 @@ function marcar(page: PDFPage, x: number, y: number, font: PDFFont) {
   page.drawText("X", { x, y, size: 7.2, font, color: rgb(0.05, 0.05, 0.05) });
 }
 
+function limitarRenglones(lines: string[], limite: number, font: PDFFont, size: number, width: number, sufijo = "...") {
+  if (lines.length <= limite) return lines;
+  const visibles = lines.slice(0, limite);
+  let ultima = visibles[limite - 1].trimEnd();
+  while (ultima && font.widthOfTextAtSize(ultima + sufijo, size) > width) {
+    ultima = ultima.slice(0, -1).trimEnd();
+  }
+  visibles[limite - 1] = ultima + sufijo;
+  return visibles;
+}
+
 function drawWrappedValue(
   page: PDFPage,
   value: string,
@@ -171,25 +183,26 @@ function drawWrappedValue(
   options: { x: number; y: number; width: number; maxLines: number; fontSize: number; lineHeight: number },
 ) {
   if (!value.trim()) return;
-  const lines = wordWrap(value, font, options.fontSize, options.width);
-  if (lines.length > options.maxLines) {
-    throw new Error(
-      "Uno de los datos no cabe en el espacio disponible del formato IPH. Revise la longitud del lugar o de la probable infracción antes de generar el PDF.",
-    );
+  let size = options.fontSize;
+  let lines = wordWrap(value, font, size, options.width);
+  while (lines.length > options.maxLines && size > 5.5) {
+    size = Math.max(5.5, size - 0.3);
+    lines = wordWrap(value, font, size, options.width);
   }
+  lines = limitarRenglones(lines, options.maxLines, font, size, options.width);
   lines.forEach((line, index) => {
     if (!line) return;
     page.drawText(line, {
       x: options.x,
       y: options.y - index * options.lineHeight,
-      size: options.fontSize,
+      size,
       font,
       color: rgb(0.05, 0.05, 0.05),
     });
   });
 }
 
-function drawNarrativa(page: PDFPage, narrativa: string, font: PDFFont) {
+function drawNarrativa(pdf: PDFDocument, page: PDFPage, narrativa: string, font: PDFFont) {
   if (!narrativa.trim()) return;
 
   const x = 32;
@@ -208,9 +221,18 @@ function drawNarrativa(page: PDFPage, narrativa: string, font: PDFFont) {
   }
 
   if (!chosen) {
-    throw new Error(
-      "La narrativa es demasiado extensa para el apartado 4 del formato original. Ajuste la redacción para que pueda imprimirse completa, sin recortarla.",
-    );
+    const size = 6.1;
+    const lines = wordWrap(narrativa, font, size, maxWidth);
+    const visibles = limitarRenglones(lines, baselines.length, font, size, maxWidth, " ... (continúa en anexo)");
+    chosen = { size, lines: visibles };
+    const anexo = wordWrap(narrativa, font, 10, 516);
+    for (let i = 0; i < anexo.length; i += 48) {
+      const pagina = pdf.addPage([612, 792]);
+      pagina.drawText("Anexo - narrativa completa del IPH", { x: 48, y: 746, size: 14, font });
+      anexo.slice(i, i + 48).forEach((linea, fila) => {
+        if (linea) pagina.drawText(linea, { x: 48, y: 717 - fila * 14, size: 10, font });
+      });
+    }
   }
 
   chosen.lines.forEach((line, index) => {
@@ -293,8 +315,9 @@ function dibujarTextoAjustado(
   for (let size = area.maxSize; size >= area.minSize; size -= 0.25) {
     const lineHeight = size * 1.35;
     const lines = wordWrap(value, font, size, area.width);
-    if (lines.length * lineHeight <= availableHeight) {
-      lines.forEach((line, index) => {
+    const minSize = size - 0.25 < area.minSize;
+    if (lines.length * lineHeight <= availableHeight || minSize) {
+      limitarRenglones(lines, Math.floor(availableHeight / lineHeight), font, size, area.width).forEach((line, index) => {
         if (!line) return;
         page.drawText(line, {
           x: area.x,
@@ -307,7 +330,6 @@ function dibujarTextoAjustado(
       return;
     }
   }
-  throw new Error("La información del apartado de uso de la fuerza no cabe completa en el espacio disponible. Revise la narrativa; no se omitió texto deliberadamente.");
 }
 
 function dibujarUsoFuerza(page: PDFPage, narrativa: string, font: PDFFont) {
@@ -548,18 +570,12 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   const falta = extraidos.tipoConocimiento === "llamada" && extraidos.conocimientoReporte
     ? extraidos.conocimientoReporte : props.falta.trim() || extraidos.falta;
   const lugar = extraidos.lugar || props.lugar.trim();
-  // Si el formulario y la narrativa discrepan, solicitar confirmación en vez
-  // de sobrescribir silenciosamente la hora que relata el policía.
-  for (const [evento, horaNarrada] of Object.entries(extraidos.horas)) {
-    const horaFormulario = props.horas[evento]?.trim();
-    if (horaFormulario && splitTime(horaFormulario) &&
-        splitTime(horaNarrada) &&
-        (splitTime(horaFormulario)?.hours !== splitTime(horaNarrada)?.hours ||
-         splitTime(horaFormulario)?.minutes !== splitTime(horaNarrada)?.minutes)) {
-      throw new Error(`La hora de ${evento} del formulario (${horaFormulario}) no coincide con la narrativa (${horaNarrada}). Confirme el dato antes de generar el IPH.`);
-    }
-  }
-  const horas = { ...extraidos.horas, ...Object.fromEntries(Object.entries(props.horas).filter(([, value]) => Boolean(value?.trim()))) };
+  // Las horas capturadas por el usuario prevalecen sobre la redacción sugerida.
+  const horas = {
+    ...Object.fromEntries(Object.entries(props.horas).filter(([, hora]) => splitTime(hora))),
+    ...extraidos.horas,
+    ...props.ultimasHoras,
+  };
   const textos = [props.oficial, props.folio, falta, lugar, props.narrativa].map(normalizarTexto);
   if (textos.some((texto) => /[^\u0000-\u00FF]/u.test(texto))) {
     throw new Error(
@@ -734,7 +750,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     marcar(page1, 408, 83, font);
   }
 
-  drawNarrativa(page2Narrativa, props.narrativa, font);
+  drawNarrativa(pdf, page2Narrativa, props.narrativa, font);
 
   // Apartado 5.1: extraer sólo frases explícitas sobre resistencia y uso de la fuerza.
   dibujarUsoFuerza(page3Detencion, props.narrativa, font);

@@ -98,6 +98,19 @@ try {
   assert.equal((await PDFDocument.load(pdfDirecto)).getPageCount(), 4);
   await writeFile("test-output/iph-pdf-observacion-directa.pdf", pdfDirecto);
 
+
+  const tolerante = await generarPdf({
+    oficial: "Luis Fernando Ortega Ruiz",
+    folio: "TEST-IPH-TOLERANTE",
+    falta: "Alteración del orden observada directamente. ".repeat(90),
+    lugar: "Calle Independencia número 80, colonia Centro, Chihuahua",
+    horas: { conocimiento: "18:02", llegada: "18:04", detencion: "18:05" },
+    ultimasHoras: { llegada: "18:14" },
+    narrativa: narrativaDirecta + "\n\n" + "Texto ficticio de control para comprobar la continuidad del relato. ".repeat(150) + " FIN DEL RELATO DE PRUEBA.",
+  });
+  assert.ok((await PDFDocument.load(tolerante)).getPageCount() > 4, "La narrativa extensa debe conservarse en el anexo.");
+  await writeFile("test-output/iph-pdf-tolerante.pdf", tolerante);
+
   // Confirmar que la extracción usada por el generador respeta la regla acordada
   // sin deducir resistencia física, lesiones o atención médica.
   const { extraerDatosUsoFuerza } = await import("../src/components/IphPdfGenerator.tsx");
