@@ -113,31 +113,12 @@ export default function RevisorIPH() {
   const [paso, setPaso] = useState<Paso>("cronologia");
   const [horas, setHoras] = useState<Horas>(HORAS_VACIAS);
   const [narrativa, setNarrativa] = useState("");
-  const [preferirCronologia, setPreferirCronologia] = useState<Partial<Record<keyof Horas, boolean>>>({});
-  const horasNarradas = useMemo(() => extraerCamposNarrativa(narrativa).horas, [narrativa]);
-  const ultimasHoras = Object.fromEntries(PASOS_CRONOLOGICOS.flatMap(({ key }) => {
-    const horaCapturada = esHora24Valida(horas[key]) ? horas[key] : "";
-    const horaNarrada = horasNarradas[key] || "";
-    const ultima = preferirCronologia[key] ? horaCapturada || horaNarrada : horaNarrada || horaCapturada;
-    return ultima ? [[key, ultima]] : [];
-  }));
-
-  function cambiarNarrativa(texto: string) {
-    const nuevasHoras = extraerCamposNarrativa(texto).horas;
-    setPreferirCronologia((prev) => {
-      const siguientes = { ...prev };
-      for (const { key } of PASOS_CRONOLOGICOS) {
-        if (nuevasHoras[key] !== horasNarradas[key]) delete siguientes[key];
-      }
-      return siguientes;
-    });
-    setNarrativa(texto);
-  }
   const [oficial, setOficial] = useState("");
   const [folio, setFolio] = useState("");
   const [faltaODelito, setFaltaODelito] = useState("");
   const [lugar, setLugar] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [narrativaRevisada, setNarrativaRevisada] = useState("");
   const [narrativaFinal, setNarrativaFinal] = useState("");
   const [avisoEnvio, setAvisoEnvio] = useState("");
   const [menuEnvio, setMenuEnvio] = useState(false);
@@ -181,6 +162,16 @@ export default function RevisorIPH() {
     const sugerida = ultimaRevisionIA ? extraerNarrativaSugerida(ultimaRevisionIA.texto) : "";
     setNarrativaFinal(omitirNegacionNoDocumentada(sugerida, narrativa) || narrativa);
   }, [ultimaRevisionIA, narrativa]);
+
+  const narrativaParaPdf = useMemo(() => {
+    if (narrativaRevisada !== narrativa || !narrativaFinal.trim()) return narrativa.trim();
+    const horasCapturadas = extraerCamposNarrativa(narrativa).horas;
+    const horasRevisadas = extraerCamposNarrativa(narrativaFinal).horas;
+    const conservaHoras = Object.entries(horasCapturadas).every(
+      ([evento, hora]) => horasRevisadas[evento] === hora,
+    );
+    return conservaHoras ? narrativaFinal.trim() : narrativa.trim();
+  }, [narrativa, narrativaFinal, narrativaRevisada]);
 
   async function enviarNarrativaLista() {
     const texto = narrativaFinal.trim();
@@ -236,6 +227,7 @@ export default function RevisorIPH() {
           hallazgosLocales: hallazgos.map((h) => `${h.categoria}: ${h.titulo} — ${h.detalle}`),
         },
       });
+      setNarrativaRevisada(narrativa);
       agregar("asesor", resultado.texto, `ia-${Date.now()}`);
     } catch (error) {
       agregar("asesor", `No fue posible completar la revisión: ${(error as Error).message}`);
@@ -383,7 +375,6 @@ export default function RevisorIPH() {
                       onChange={(e) => {
                         const hora = formatearHora24(e.target.value);
                         setHoras((prev) => ({ ...prev, [p.key]: hora }));
-                        if (esHora24Valida(hora)) setPreferirCronologia((prev) => ({ ...prev, [p.key]: true }));
                       }}
                       onBlur={(e) => {
                         const hora = e.target.value;
@@ -437,7 +428,7 @@ export default function RevisorIPH() {
                 aria-label="Narrativa de los hechos"
                 aria-describedby="ayuda-dictado-iph"
                 value={narrativa}
-                onChange={(e) => cambiarNarrativa(e.target.value)}
+                onChange={(e) => setNarrativa(e.target.value)}
                 rows={14}
                 maxLength={20000}
                 placeholder="Siendo las 21:40 horas del día... el suscrito, en calidad de primer respondiente, tuvo conocimiento..."
@@ -575,8 +566,7 @@ export default function RevisorIPH() {
               falta={faltaODelito}
               lugar={lugar}
               horas={horas}
-              ultimasHoras={ultimasHoras}
-              narrativa={narrativaFinal.trim() || narrativa.trim()}
+              narrativa={narrativaParaPdf}
             />
             <button
               onClick={enviarNarrativaLista}

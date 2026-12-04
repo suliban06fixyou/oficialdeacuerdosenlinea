@@ -105,7 +105,6 @@ try {
     falta: "Alteración del orden observada directamente. ".repeat(90),
     lugar: "Calle Independencia número 80, colonia Centro, Chihuahua",
     horas: { conocimiento: "18:02", llegada: "18:04", detencion: "18:05" },
-    ultimasHoras: { llegada: "18:14" },
     narrativa: narrativaDirecta + "\n\n" + "Texto ficticio de control para comprobar la continuidad del relato. ".repeat(150) + " FIN DEL RELATO DE PRUEBA.",
   });
   assert.ok((await PDFDocument.load(tolerante)).getPageCount() > 4, "La narrativa extensa debe conservarse en el anexo.");

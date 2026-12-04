@@ -7,7 +7,6 @@ interface Props {
   falta: string;
   lugar: string;
   horas: Record<string, string>;
-  ultimasHoras?: Record<string, string>;
   narrativa: string;
 }
 
@@ -570,11 +569,10 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   const falta = extraidos.tipoConocimiento === "llamada" && extraidos.conocimientoReporte
     ? extraidos.conocimientoReporte : props.falta.trim() || extraidos.falta;
   const lugar = extraidos.lugar || props.lugar.trim();
-  // Las horas capturadas por el usuario prevalecen sobre la redacción sugerida.
+  // Priorizar la hora del mismo hecho en la narrativa que se imprime.
   const horas = {
     ...Object.fromEntries(Object.entries(props.horas).filter(([, hora]) => splitTime(hora))),
-    ...extraidos.horas,
-    ...props.ultimasHoras,
+    ...Object.fromEntries(Object.entries(extraidos.horas).filter(([, hora]) => splitTime(hora))),
   };
   const textos = [props.oficial, props.folio, falta, lugar, props.narrativa].map(normalizarTexto);
   if (textos.some((texto) => /[^\u0000-\u00FF]/u.test(texto))) {
