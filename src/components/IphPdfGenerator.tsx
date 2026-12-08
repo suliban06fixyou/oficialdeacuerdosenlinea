@@ -120,17 +120,19 @@ function drawTime(
   page.drawText(time.minutes, { ...options, x: xMinutes });
 }
 
+const MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
+
 function splitDate(value?: string): string | null {
   if (!value) return null;
-  const match = value.match(/(?:^|\D)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\D|$)/);
-  if (!match) return null;
-  const day = match[1].padStart(2, "0");
-  const month = match[2].padStart(2, "0");
-  const year = match[3];
-  const d = Number(day), m = Number(month), y = Number(year);
-  const parsed = new Date(y, m - 1, d);
-  if (parsed.getFullYear() !== y || parsed.getMonth() !== m - 1 || parsed.getDate() !== d) return null;
-  return day + month + year;
+  const numerica = value.match(/(?:^|\D)(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\D|$)/);
+  const escrita = value.toLowerCase().match(/\b(\d{1,2})\s+de\s+([a-z]+)\s+del?\s+(\d{4})\b/);
+  const dia = Number(numerica?.[1] ?? escrita?.[1]);
+  const mes = numerica ? Number(numerica[2]) : MESES.indexOf(escrita?.[2] ?? "") + 1;
+  const anio = numerica?.[3] ?? escrita?.[3];
+  if (!anio) return null;
+  const fecha = new Date(Number(anio), mes - 1, dia);
+  if (fecha.getFullYear() !== Number(anio) || fecha.getMonth() !== mes - 1 || fecha.getDate() !== dia) return null;
+  return String(dia).padStart(2, "0") + String(mes).padStart(2, "0") + anio;
 }
 
 function drawDate(
@@ -285,6 +287,8 @@ export function extraerDatosUsoFuerza(narrativa: string): { resistencia: string;
 
   // Se conserva lo que la narrativa diga expresamente sobre técnicas/medios empleados.
   const descripcionExpresa = frases
+    .flatMap((frase) => frase.split(/\s+(?:y (?:es|fue) abordad[oa]|para su traslado|para ser remisionad[oa])\b/i))
+    .map((frase) => frase.replace(/^.*?\b(?:son colocados|se colocaron|se le colocaron)\s+(?:los\s+)?(candados? de mano[^.;,]*).*$/i, "Se colocaron $1.").trim())
     .map((frase) => frase.replace(/\s*(?:,?\s+y\s+)?(?:no|ni)\s+(?:se\s+)?(?:utiliz\w*|aplic\w*|coloc\w*|emple\w*|us[oó]|hizo uso)[^,;.]*|\bsin\s+(?:uso de la fuerza|esposas|candados? de mano)\b/gi, "").trim())
     .filter((frase) => /\p{L}/u.test(frase))
     .filter((frase) => /comandos? verbales?|instrucciones? verbales?|uso de la fuerza|utilizando la fuerza|fuerza estrictamente necesaria|candados? de mano|esposas|control(?:ar)? f[ií]sic|t[eé]cnica de control|sujeci[oó]n|inmovilizaci[oó]n|bast[oó]n policial|bast[oó]n pr-?24|gas pimienta|aerosol|dispositivo el[eé]ctrico|taser|arma de fuego|defensa policial|llave de control|reducci[oó]n f[ií]sica|esposamiento|aseguramiento f[ií]sico/i.test(frase))
@@ -432,7 +436,7 @@ export function extraerCamposNarrativa(narrativa: string): {
 
   const reporte = grupo(/(?:se recibi[oó]|recibimos|recib[ií])[^.]{0,180}?(?:reporte|llamada|aviso)\s+(?:por|de)\s+([^.;]+)/i);
   const consumo = grupo(/(?:observ[eé]|observamos|se detect[oó])[^.]{0,100}?(persona[^.]{0,160}?(?:consumiendo|ingiriendo)[^.]+)/i);
-  const hechoReportado = grupo(/\b(?:se reportaba|se report[oó]|reportaron|reporte por 911[^.;]{0,90}?sobre)\s+(?:que\s+|a\s+)?([^.;]+?)(?=\s+(?:sobre|en)\s+(?:la\s+)?(?:calle|avenida|colonia|v[ií]a p[uú]blica)\b|[.;]|$)/i);
+  const hechoReportado = grupo(/\b(?:se reportaba|se report[oó]|reportaron|reporte\s+(?:(?:por|del)\s+911)[^.;]{0,90}?sobre)\s+(?:que\s+|a\s+)?([^.;]+?)(?=\s+(?:sobre|en)\s+(?:la\s+)?(?:calle|avenida|colonia|v[ií]a p[uú]blica)\b|[.;]|$)/i);
   const hechoObservado = grupo(/\b(?:observ[eé]|observamos|observ[oó])\s+directamente\s+(?:a las\s+[0-2]?\d:[0-5]\d\s+horas?\s+)?(?:a\s+)?((?:una persona|un masculino|una femenina)\s+[^.;]+?)(?=\s+(?:sobre|en)\s+(?:la\s+)?(?:calle|avenida|colonia|v[ií]a p[uú]blica)\b|[.;]|$)/i);
   const falta = obtener("probable infracci[oó]n|falta administrativa|infracci[oó]n") || hechoReportado || reporte || consumo || hechoObservado;
   const referenciaOficial = obtener("polic[ií]a responsable|nombre del oficial") ||
@@ -444,19 +448,18 @@ export function extraerCamposNarrativa(narrativa: string): {
   const textoUbicacion = lugarEtiquetado || plano.replace(/\b(?:con domicilio|domiciliad[oa]s?\s+en|domicilio\s+(?:de la persona detenida|del detenido|particular))\b[^.;]*/gi, "");
   const planoUbicacion = textoUbicacion.replace(/\s+/g, " ").trim();
   const grupoUbicacion = (re: RegExp): string => planoUbicacion.match(re)?.[1]?.trim() ?? "";
-  const cruce = grupoUbicacion(/(?:intersecci[oó]n|cruce) de?\s*([^.;]+?)(?:,\s*colonia|,\s*col\.?|\s+colonia|\s+col\.|[.;]|$)/i) || grupoUbicacion(/(?:intersecci[oó]n|cruce) de?\s*([^.;]+?)(?:,\s*colonia|,\s*col\.?|\s+colonia|\s+col\.|[.;]|$)/i);
-  // Un cruce identificado como "Calle A y B" permite llenar la calle y la
-  // transversal sin confundirla con el domicilio de la persona detenida.
-  const partesCruce = cruce.match(/^(?:(?:calle|avenida|av\\.?|boulevard|blvd\\.?)\\s+)?(.+?)\\s+(?:y|con|esquina con)\\s+((?:(?:calle|avenida|av\\.?|boulevard|blvd\\.?)\\s+)?[^,.;]+)$/i);
-  const calleCruce = partesCruce?.[1]?.trim() ?? "";
-  const transversalCruce = partesCruce?.[2]?.trim() ||
-    grupoUbicacion(/(?:intersecci[oó]n|cruce)\s+de\s+(?:calle\s+)?[^,.;]+?\s+y\s+([^,.;]+?)(?=,\s*colonia|\s+colonia|[.;]|$)/i);
-  const colonia = grupoUbicacion(/\bcol(?:onia)?\.?\s+([^,.;]+?)(?=,|\s+(?:municipio|Chihuahua)|[.;]|$)/i) || grupoUbicacion(/\bcol(?:onia)?\.?\s+([^,.;]+?)(?=,|\s+(?:municipio|Chihuahua)|[.;]|$)/i);
-  const calle = grupoUbicacion(/(?:\ben\s+la\s+|\ben\s+|\bsobre\s+|\b(?:arrib[eé]|llegu[eé]|arrib[oó]|lleg[oó])\s+a\s+(?:la\s+)?\s*)((?:calle|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,.;]{3,100})/i) || grupoUbicacion(/(?:^|,\s*)((?:calle|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,.;]{3,100})/i) || cruce || grupoUbicacion(/(?:^|,\s*)((?:calle|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,.;]{3,100})/i) || grupoUbicacion(/(?:en|sobre|ubicado en)\s+(?:la intersecci[oó]n de )?((?:calle|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,.;]{3,100})/i);
-  const ocurrenciasChihuahua = planoUbicacion.match(/\bChihuahua\b/gi)?.length ?? 0;
-  const municipio = grupoUbicacion(/\bmunicipio de\s+([^,.;]+)/i) || (ocurrenciasChihuahua >= 1 ? "Chihuahua" : "");
-  const entidadExplicita = obtener("entidad federativa|estado");
-  const entidad = entidadExplicita || (/\bmunicipio de chihuahua\b/i.test(planoUbicacion) || /\bchihuahua\b/i.test(planoUbicacion) ? "Chihuahua" : "");
+  const limpiarUbicacion = (valor: string) => valor.split(/\s+(?:(?:una servidora|un servidor|el suscrito|la suscrita|se percata|se percat[oó]|me percat[eé]|observ[eé]|observamos|por lo cual|por lo que|donde|mientras|para su traslado)\b)/i)[0].trim();
+  const cruce = limpiarUbicacion(grupoUbicacion(/(?:intersecci[oó]n|cruce)\s+de\s+([^,.;]+?)(?=\s+(?:de la colonia|colonia|col\.)|[,.;]|$)/i));
+  const partesCruce = cruce.match(/^(.+?)\s+(?:y|con)\s+(.+)$/i);
+  const calleCompleta = limpiarUbicacion(grupoUbicacion(/\b((?:calles?|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,.;]{1,100}?)(?=\s+(?:de la colonia|colonia|col\.?(?:\s|$))|[,.;]|$)/i));
+  const partesCalle = calleCompleta.match(/^(.+?)\s+(?:cruce con|esquina con|y)\s+(.+)$/i);
+  const calle = (partesCruce?.[1] || partesCalle?.[1] || calleCompleta).replace(/^calles\s+/i, "Calle ");
+  const transversalCruce = partesCruce?.[2] || partesCalle?.[2] || "";
+  const colonia = limpiarUbicacion(grupoUbicacion(/\bcol(?:onia)?\.?\s+([^,.;]+?)(?=,|\s+(?:municipio|Chihuahua)|[.;]|$)/i));
+  const ubicacionMunicipal = /(?:,\s*|\bmunicipio de\s+)Chihuahua\b/i.test(planoUbicacion.split(/\b(?:reglamento|comandancia|juzgado|fiscal[ií]a)\b/i)[0]);
+  const municipio = ubicacionMunicipal ? "Chihuahua" :
+    limpiarUbicacion(grupoUbicacion(/(?:,|^|\bcolonia\s+[^,.;]+?,)\s*municipio de\s+([^,.;]+)/i));
+  const entidad = obtener("entidad federativa|estado") || (ubicacionMunicipal ? "Chihuahua" : "");
   const latitud = grupoUbicacion(/latitud\s*[:=]?\s*(-?\d{1,2}\.\d+)/i);
   const longitud = grupoUbicacion(/longitud\s*[:=]?\s*(-?\d{1,3}\.\d+)/i);
   const numeroExterior = obtener("n[uú]mero exterior|no\\.? exterior") || grupoUbicacion(/(?:n[uú]mero|no\.?)\s+ext\.?\s*[:#-]?\s*(\d+[a-zA-Z]?)/i) || grupoUbicacion(/(?:calle|avenida|av\.?|boulevard|blvd\.?|carretera)\s+[^,;]{2,80}\s+(\d+[a-zA-Z]?)\s*(?=,|\bcolonia\b|$)/i);
@@ -467,7 +470,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   const fechaNumerica = grupo(/(?:fecha(?: de los hechos)?|el d[ií]a|d[ií]a)\s*[:,-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i)
     || grupo(/\b(?:recibi[oó]|recibimos|recib[ií]|se recibi[oó])\s+(?:a las|siendo las)\s+[0-2]?\d:[0-5]\d\s+horas?\s+(?:del|de fecha)\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})\b(?=[^.;]{0,100}\b(?:reporte|evento|aviso|llamada)\b)/i);
   const meses: Record<string, string> = { enero: "01", febrero: "02", marzo: "03", abril: "04", mayo: "05", junio: "06", julio: "07", agosto: "08", septiembre: "09", octubre: "10", noviembre: "11", diciembre: "12" };
-  const fechaEscrita = plano.match(/(?:\bfecha(?: de los hechos)?\s+|\bel d[ií]a\s+|(?:^|[.;]\s*)el\s+)(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})\b/i);
+  const fechaEscrita = plano.match(/(?:\bfecha(?: de los hechos)?\s+|\bel d[ií]a\s+|(?:^|[.;]\s*)el\s+)(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+del?\s+(\d{4})\b/i);
   const fechaGeneral = fechaNumerica || (fechaEscrita ? `${fechaEscrita[1]}/${meses[fechaEscrita[2].toLowerCase()]}/${fechaEscrita[3]}` : "");
   const fechaConocimiento = obtener("fecha de conocimiento|fecha del reporte") || fechaGeneral;
   const fechaArribo = obtener("fecha de arribo|fecha de llegada") || fechaGeneral;
@@ -475,10 +478,10 @@ export function extraerCamposNarrativa(narrativa: string): {
   const unidadPolicial = obtener("n[uú]mero de unidad|unidad policial|unidad|patrulla") || grupo(/(?:unidad|patrulla)\s*(?:n[uú]mero|n[uú]m\.?|no\.?|#)?\s*[:#-]?\s*([A-Z0-9-]{2,12})\b/i) || grupo(/\ba\s+bordo\s+de\s+la\s+unidad\s+([A-Z0-9-]{2,12})\b/i);
   const tipoConocimiento: "llamada" | "presencia" | "queja" | "otro" | "" =
     /(?:llamada(?:\s+(?:de emergencia|al\s*911))?|reporte\s+(?:por|a trav[eé]s de|en|a)\s+(?:radio|tableta|tel[eé]fono)|(?:evento|reporte|aviso)[^.;]{0,65}(?:tableta|911)|(?:tableta|911)[^.;]{0,65}(?:evento|reporte|aviso)|por (?:radio|tableta|tel[eé]fono)[^.;]{0,40}reporte|cabina|911)/i.test(plano) ? "llamada" :
-    /(?:presencia directa|observaci[oó]n directa|observ[eé] directamente|se percat[oó] directamente)/i.test(plano) ? "presencia" :
+    /(?:presencia directa|observaci[oó]n directa|observ[eé] directamente|se percat[oó] directamente|(?:se percata|me percat[eé]|observ[eé]|observamos)\s+(?:a unos? \d+ metros de\s+|a\s+)?(?:un masculino|una femenina|una persona|un hombre|una mujer)\b)/i.test(plano) ? "presencia" :
     /(?:queja|denuncia de una persona|se acerc[oó] un ciudadano)/i.test(plano) ? "queja" : "";
   const tipoLugar: "hogar" | "viaPublica" | "transporte" | "taxi" | "metro" | "otro" | "" =
-    /\b(?:v[ií]a p[uú]blica|calle p[uú]blica)\b/i.test(plano) ? "viaPublica" :
+    /\b(?:v[ií]a p[uú]blica|calle p[uú]blica|acera|banqueta)\b/i.test(plano) ? "viaPublica" :
     /\btaxi\b/i.test(plano) ? "taxi" :
     /\bmetro\b/i.test(plano) ? "metro" :
     /\b(?:transporte p[uú]blico|cami[oó]n|microb[uú]s|combi)\b/i.test(plano) ? "transporte" :
@@ -500,10 +503,8 @@ export function extraerCamposNarrativa(narrativa: string): {
   const presentacionActiva = /\b(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)\b/i;
   const autoridadPresentacion = grupo(/\b(?:present[eé]|presentamos|present[oó]|entregu[eé]|entregamos|entreg[oó])\s+a\s+(?:la persona|el detenido|la detenida)[^.;]{0,70}?\s+(?:ante|en)\s+(?:el|la)\s+((?:juzgado|fiscal[ií]a|autoridad)[^.;,]{0,85}?)(?=\s+para\b|[.;,]|$)/i);
   const autoridadIdentificada = autoridadPresentacion || obtener("juzgado o instituci[oó]n correspondiente|juzgado|instituci[oó]n correspondiente|autoridad competente") ||
-    grupo(/(?:trasladad[oa]|traslad[oó]|trasladamos|se traslad[oó])\s+(?:al|a la|hacia el|hacia la)\s+((?:Juzgado|Comandancia|Fiscal[ií]a)[^,.;]{0,85}?)(?=,\s*donde|\s+donde\s+|[.;,]|$)/i) ||
-    grupo(/(?:presentad[oa]|entregad[oa]|puesta? a disposici[oó]n)\s+(?:ante|en|a)\s+(?:el|la|las|los)?\s*((?:juzgado|juez c[ií]vico|comandancia|fiscal[ií]a|autoridad)[^.;,]{0,90})/i) ||
-    grupo(/\ben\s+(?:el\s+)?((?:Juzgado\s+C[ií]vico|Juzgado\s+Municipal|Comandancia|Fiscal[ií]a)[^.;,]{0,85}?)(?=\s*(?:\.|,|$))/i) ||
-    grupo(/(?:traslad[oó]|trasladamos|se traslad[oó])[^.;]{0,120}?\b(?:a|hacia)\s+(?:las instalaciones de\s+)?(?:la|el)\s+((?:comandancia|juzgado|fiscal[ií]a)[^.;,]{0,70}?)(?=\s+para\s+|[.;,]|$)/i);
+    grupo(/\b(?:presentad[oa]|entregad[oa]|puest[oa] a disposici[oó]n)(?:\s+a las [0-2]?\d:[0-5]\d horas?)?(?:\s+del mismo d[ií]a)?\s+(?:ante|en|a)\s+(?:(?:el|la)\s+)?((?:juzgado|fiscal[ií]a)[^.;,]{0,90}?)(?=\s+para\b|[.;,]|$)/i) ||
+    grupo(/\b((?:Juzgado\s+C[ií]vico|Juzgado\s+Municipal|Fiscal[ií]a)[^.;,]{0,85}?)(?=\s+(?:para|donde|en turno)\b|[.;,]|$)/i);
   const municipal = autoridadIdentificada.match(/^juzgado c[ií]vico(?:\s+municipal(?:\s+de\s+chihuahua)?\b|\s+zona\s+(?:norte|sur|oriente)\b)/i);
   const zonaExplicita = autoridadIdentificada.match(/\b(?:zona\s+)?(norte|sur|oriente)\b/i)?.[1] ||
     (municipal && grupo(/\bjuzgado c[ií]vico municipal(?:\s+de\s+chihuahua)?\s*[,–—-]\s*(?:zona\s+)?(norte|sur|oriente)\b/i));
@@ -517,7 +518,7 @@ export function extraerCamposNarrativa(narrativa: string): {
   const autoridadRecibe = obtener("juez o autoridad competente que recibe|autoridad que recibe|persona que recibe");
   const lugar = lugarEtiquetado || [calle, numeroExterior && !new RegExp(`\\b${numeroExterior}\\b`).test(calle) ? numeroExterior : "", colonia && `colonia ${colonia}`, municipio].filter(Boolean).join(", ");
   return {
-    falta, lugar, nombreOficial, gradoOficial, conocimientoReporte: hechoReportado || reporte, unidadPolicial, calle: calleCruce || calle, cruce, colonia, municipio, entidad,
+    falta, lugar, nombreOficial, gradoOficial, conocimientoReporte: hechoReportado || reporte, unidadPolicial, calle, cruce, colonia, municipio, entidad,
     latitud, longitud, numeroExterior, numeroInterior, codigoPostal, entreCalle, yCalle: yCalle || transversalCruce,
     fechaConocimiento, fechaArribo, fechaDetencion, tipoConocimiento, tipoLugar, horas,
     nombreDetenido, aliasDetenido, sexoDetenido, fechaNacimientoDetenido, nacionalidadDetenido,
@@ -566,15 +567,27 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   }
 
   const extraidos = extraerCamposNarrativa(props.narrativa);
-  const falta = extraidos.tipoConocimiento === "llamada" && extraidos.conocimientoReporte
-    ? extraidos.conocimientoReporte : props.falta.trim() || extraidos.falta;
   const lugar = extraidos.lugar || props.lugar.trim();
+  let falta = extraidos.tipoConocimiento === "llamada" && extraidos.conocimientoReporte
+    ? extraidos.conocimientoReporte : props.falta.trim() || extraidos.falta;
+  const referencia = /\b(?:art[ií]culo|art\.?)\s*(\d+)\s*(?:,\s*)?(?:fracci[oó]n|fracc\.?)\s*([IVXLCDM]+|\d+)\b/i;
+  const referenciaNarrada = props.narrativa.match(referencia);
+  if (referencia.test(falta) && referenciaNarrada) {
+    falta = falta.replace(referencia, `Artículo ${referenciaNarrada[1]}, fracción ${referenciaNarrada[2]}`);
+  }
+  const hoy = new Intl.DateTimeFormat("es-MX", {
+    timeZone: "America/Chihuahua", day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(new Date());
+  const fecha = (valor: string, respaldo = hoy) => splitDate(valor) ? valor : respaldo;
+  const fechaConocimiento = fecha(extraidos.fechaConocimiento);
+  const fechaArribo = fecha(extraidos.fechaArribo);
+  const fechaDetencion = fecha(extraidos.fechaDetencion, fechaConocimiento);
   // Priorizar la hora del mismo hecho en la narrativa que se imprime.
   const horas = {
     ...Object.fromEntries(Object.entries(props.horas).filter(([, hora]) => splitTime(hora))),
     ...Object.fromEntries(Object.entries(extraidos.horas).filter(([, hora]) => splitTime(hora))),
   };
-  const textos = [props.oficial, props.folio, falta, lugar, props.narrativa].map(normalizarTexto);
+  const textos = [props.oficial, props.folio, falta, props.lugar, props.narrativa].map(normalizarTexto);
   if (textos.some((texto) => /[^\u0000-\u00FF]/u.test(texto))) {
     throw new Error(
       "El texto contiene algún símbolo o carácter que la fuente del formato oficial no puede representar. Sustituya ese símbolo por texto sencillo; la narrativa no se recortará ni se eliminarán caracteres automáticamente.",
@@ -650,11 +663,6 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     x: 31, y: 330, width: page1.getWidth() - 62, maxLines: 2, fontSize: 7.0, lineHeight: 8.2,
   });
 
-  // SECCIÓN 3.2: ubicación en el recuadro descriptivo del lugar.
-  drawWrappedValue(page1, lugar, font, {
-    x: 31, y: 54, width: page1.getWidth() - 62, maxLines: 2, fontSize: 7.0, lineHeight: 8.2,
-  });
-
   // SECCIÓN 3.3: las etiquetas impresas quedan a la izquierda; los valores
   // se escriben sobre las líneas de captura, no encima de las etiquetas.
   const extraidosLugar = extraerCamposNarrativa(props.lugar);
@@ -672,6 +680,16 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     entreCalle: extraidos.entreCalle || extraidosLugar.entreCalle,
     yCalle: extraidos.yCalle || extraidosLugar.yCalle,
   };
+  const descripcionLugar = [
+    geo.calle || geo.cruce,
+    (geo.entreCalle || geo.yCalle) && `cruce con ${[geo.entreCalle, geo.yCalle].filter(Boolean).join(" y ")}`,
+    geo.colonia && `colonia ${geo.colonia}`,
+    /\b(?:acera|banqueta)\s+(?:junto|a un lado)\s+de un [aá]rbol\b/i.test(props.narrativa) && "Acera junto a un árbol",
+    geo.municipio,
+  ].filter(Boolean).join(", ");
+  drawWrappedValue(page1, descripcionLugar, font, {
+    x: 31, y: 61, width: page1.getWidth() - 72, maxLines: 2, fontSize: 7, lineHeight: 7,
+  });
   const calleBase = geo.calle || geo.cruce;
   const calleSinNumero = calleBase
     .replace(geo.numeroExterior ? new RegExp("\\s*(?:n[uú]mero|n[uú]m\\.?|no\\.?)?\\s*" + geo.numeroExterior + "$", "i") : /$^/, "")
@@ -714,7 +732,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   if (extraidos.tipoConocimiento === "presencia") marcar(page1, 89, 402, font);
   if (extraidos.tipoConocimiento === "queja") marcar(page1, 89, 391, font);
   if (extraidos.tipoConocimiento === "otro") marcar(page1, 89, 380, font);
-  drawDate(page1, extraidos.fechaConocimiento, 460.8, 416.5, 11.5, font);
+  drawDate(page1, fechaConocimiento, 460.8, 416.5, 11.5, font);
   // Cada dígito ocupa su propia casilla en la hora de conocimiento.
   const horaConocimiento = splitTime(horas.conocimiento);
   if (horaConocimiento) {
@@ -726,7 +744,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
 
   // SECCIÓN 3.1: las horas de arribo van en las casillas de la izquierda,
   // no en las coordenadas de la hora de conocimiento de la sección 2.
-  drawDate(page1, extraidos.fechaArribo, 135, 128, 11.7, font);
+  drawDate(page1, fechaArribo, 135, 128, 11.7, font);
   // Los minutos de arribo se imprimen juntos.
   const arriboSeparado = splitTime(horas.llegada);
   if (arriboSeparado) {
@@ -734,7 +752,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
     page1.drawText(arriboSeparado.minutes, { x: 449, y: 126, size: 7.3, font, color: rgb(0.05, 0.05, 0.05) });
 
   }
-  drawDate(page3Detencion, extraidos.fechaDetencion, 124, 100, 11.5, font);
+  drawDate(page3Detencion, horas.detencion || extraerDatosUsoFuerza(props.narrativa).detencion ? fechaDetencion : "", 124, 100, 11.5, font);
   drawTime(page3Detencion, horas.detencion, 357, 392, 100, font);
 
   // SECCIÓN 3.2: marcar únicamente el tipo de lugar expresamente identificable.
@@ -779,7 +797,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   if (/^mujer|^femenin[oa]|^f$/i.test(extraidos.sexoDetenido.trim())) marcar(page3Detencion, 177, 294, font);
   if (/^hombre|^masculin[oa]|^m$/i.test(extraidos.sexoDetenido.trim())) marcar(page3Detencion, 208, 294, font);
   const fechaNacimiento = extraidos.fechaNacimientoDetenido.replace(
-    /^(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})$/i,
+    /^(\d{1,2})\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+del?\s+(\d{4})$/i,
     (_todo, dia: string, mes: string, anio: string) => {
       const meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
       return dia + "/" + String(meses.indexOf(mes.toLowerCase()) + 1).padStart(2, "0") + "/" + anio;
@@ -892,7 +910,7 @@ export async function generarPdf(props: Props): Promise<Uint8Array> {
   drawWrappedValue(pages[3], extraidos.autoridadEntrega, font, {
     x: 195, y: 622, width: 355, maxLines: 1, fontSize: 6.8, lineHeight: 8,
   });
-  drawDate(pages[3], extraidos.fechaEntrega, 159, 605, 11.5, font);
+  drawDate(pages[3], extraidos.fechaEntrega || (splitTime(extraidos.horaEntrega) ? fechaConocimiento : ""), 159, 605, 11.5, font);
   drawTime(pages[3], extraidos.horaEntrega, 402, 425, 609, font);
 
   const huboEntrega = Boolean(extraidos.fechaEntrega || extraidos.horaEntrega || extraidos.policiaEntrega ||

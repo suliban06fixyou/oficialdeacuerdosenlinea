@@ -167,9 +167,9 @@ describe("extracción de campos etiquetados de la narrativa", () => {
     expect(result.descripcion).toBe("");
   });
 
-  test("reconoce destino de traslado sin inventar hora ni autoridad receptora", () => {
+  test("mantiene la comandancia de traslado fuera de los datos de presentación", () => {
     const result = extraerCamposNarrativa("A las 10:05 horas se trasladó a la persona a las instalaciones de la Comandancia Sur para su presentación ante el juez cívico.");
-    expect(result.autoridadEntrega).toBe("Comandancia Sur");
+    expect(result.autoridadEntrega).toBe("");
     expect(result.fechaEntrega).toBe("");
     expect(result.horaEntrega).toBe("");
     expect(result.autoridadRecibe).toBe("");

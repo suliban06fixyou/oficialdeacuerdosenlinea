@@ -120,6 +120,38 @@ try {
   assert.doesNotMatch(usoFuerza.descripcion, /candados de mano/i);
   assert.equal(usoFuerza.resistencia, "");
 
+
+  const patrullaje = "Durante el patrullaje por las calles 28 y Hacienda de la colonia Campesina una servidora se percata a unos 8 metros de un masculino sentado sobre la acera a un lado de un árbol. Se le informa sobre el artículo 34 fracción II del reglamento para el municipio de Chihuahua por lo cual sería detenido y son colocados los candados de mano flexibles y es abordado a la unidad para su traslado a la Comandancia Zona Norte para ser remisionado y puesto a disposición del juez cívico en turno.";
+  const llamada = "El día 6 de diciembre del 2026, a las 18:12 horas recibí un reporte del 911 sobre una invasión de la vía pública en calle Reforma número 123, colonia Centro, Chihuahua, Chihuahua. A las 18:21 horas arribé al lugar. A las 18:40 horas presenté a la persona detenida ante el Juzgado Cívico Municipal de Chihuahua, Zona Oriente.";
+  const directo = extraerCamposNarrativa(patrullaje);
+  assert.equal(directo.tipoConocimiento, "presencia");
+  assert.equal(directo.calle, "Calle 28");
+  assert.equal(directo.yCalle, "Hacienda");
+  assert.equal(directo.colonia, "Campesina");
+  assert.equal(directo.municipio, "");
+  assert.equal(directo.autoridadEntrega, "");
+  assert.equal(directo.fechaConocimiento, "");
+  assert.match(extraerDatosUsoFuerza(patrullaje).descripcion, /candados de mano flexibles/i);
+  assert.doesNotMatch(extraerDatosUsoFuerza(patrullaje).descripcion, /reglamento|comandancia/i);
+  const porLlamada = extraerCamposNarrativa(llamada);
+  assert.equal(porLlamada.tipoConocimiento, "llamada");
+  assert.match(porLlamada.conocimientoReporte, /invasi[oó]n de la v[ií]a p[uú]blica/i);
+  assert.equal(porLlamada.fechaConocimiento, "6/12/2026");
+  assert.equal(porLlamada.horas.conocimiento, "18:12");
+  assert.match(porLlamada.autoridadEntrega, /ORIENTE/);
+  for (const [folio, narrativa, horas] of [
+    ["patrullaje-fecha-local", patrullaje, { conocimiento: "20:00", llegada: "20:00", detencion: "20:04" }],
+    ["llamada-fecha-explicita", llamada, { conocimiento: "18:10", llegada: "18:20" }],
+  ]) {
+    const pdf = await generarPdf({
+      oficial: "Policía 2o Lucía Isabel Flores Díaz", folio,
+      falta: "Art. 32 Fracc. II Ingerir bebidas alcohólicas en vía pública",
+      lugar: "", horas, narrativa,
+    });
+    assert.equal((await PDFDocument.load(pdf)).getPageCount(), 4);
+    await writeFile(`test-output/iph-pdf-${folio}.pdf`, pdf);
+  }
+
   console.log("Prueba de generación IPH PDF completada: plantilla oficial, firma, cuatro páginas y dimensiones verificadas.");
 } finally {
   globalThis.fetch = originalFetch;
