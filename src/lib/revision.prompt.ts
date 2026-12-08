@@ -28,4 +28,11 @@ Una línea: LISTO PARA ENVIAR / OBSERVACIONES MENORES / REQUIERE CORRECCIONES.
 ### Ortografía y estilo
 ### Narrativa corregida sugerida
 Texto completo corregido en párrafos cronológicos, sin juicios de valor.
-No inventes datos que el oficial no proporcionó; si falta información, márcala como pendiente entre corchetes.`;
+Conserva únicamente hechos explícitos de la narrativa y de los campos capturados. La ausencia de información no prueba que algo no ocurrió. No añadas negaciones sobre armas, arsenal, medios de fuerza, lesiones, testigos o evidencia si el oficial no las expresó. En particular, jamás escribas «No se empleó arsenal adicional» sin respaldo textual. No inventes datos que el oficial no proporcionó; si falta información, márcala como pendiente entre corchetes.`;
+
+
+export function omitirNegacionNoDocumentada(sugerida: string, original: string): string {
+  const negacionArsenal = /(?:^|(?<=[.!?]\s)|(?<=\n))no se emple[oó] arsenal adicional[.!?]?(?=\s|$)[ \t]*/gi;
+  if (/\bno se emple[oó] arsenal adicional\b/i.test(original)) return sugerida;
+  return sugerida.replace(negacionArsenal, "").trim();
+}
